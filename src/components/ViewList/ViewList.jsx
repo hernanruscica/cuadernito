@@ -13,7 +13,6 @@ import SaveTemplateModal from "../SaveTemplateModal/SaveTemplateModal";
 
 import { ModalMoveItemsToCategory } from "../MyModals/ModalMoveItemsToCategory";
 import CategoryTag from "../CategoryTag/CategoryTag";
-import DragHandIcon from "../Icons/DragHandIcon";
 import { RowNormal } from "../RowNormal/RowNormal";
 import { snapshotCategories } from "../../db/database";
 import { getListStats } from "../../utils/listStats";
@@ -384,7 +383,6 @@ function ViewList() {
     containers.forEach((container) => {
       instances.push(Sortable.create(container, {
         group: { name: SORTABLE_GROUP, pull: true, put: true },
-        handle: '[data-drag-handle]',
         draggable: '[data-item-id]',
         filter: 'input, textarea, select, option, button, a',
         preventOnFilter: false,
@@ -418,7 +416,7 @@ function ViewList() {
         group: { name: 'cuadernito-categories', pull: false, put: false },
         handle: '[data-category-drag-handle]',
         draggable: '[data-category-group-id]',
-        filter: 'input, textarea, select, option, button, a',
+        filter: '[data-category-collapse]',
         preventOnFilter: false,
         animation: 180,
         ghostClass: 'cuadernito-sortable-ghost',
@@ -515,6 +513,15 @@ function ViewList() {
       const next = new Set(previous);
       if (next.has(itemId)) next.delete(itemId);
       else next.add(itemId);
+      return next;
+    });
+  }, []);
+
+  const handleEnterSelection = useCallback((itemId) => {
+    setSelectedItemIds((previous) => {
+      if (previous.has(itemId)) return previous;
+      const next = new Set(previous);
+      next.add(itemId);
       return next;
     });
   }, []);
@@ -767,45 +774,41 @@ function ViewList() {
             return (
               <div key={category.id} className={styles.categoryGroup} data-category-group-id={category.id}>
                 <RowNormal>
-                  <div className={styles.categoryHeader}>
-                    <div
-                      className={styles.categoryTagWrapper}
-                      data-category-drag-handle="true"
-                      title={translations.dragCategoryHint}
-                      tabIndex={0}
-                      role="group"
-                      aria-label={translations.reorderCategoryLabel.replace('{name}', categoryLabel)}
-                      onKeyDown={(event) => handleMoveCategoryByKeyboard(event, category.id)}
-                    >
-                      <CategoryTag
-                        text={categoryLabel}
-                        color={categoriesColors[category.colorId] || '#fff'}
-                        onClick={() => handleCategoryTagClick(category.id)}
-                        trailing={(
-                          <span className={styles.categoryActions}>
-                            <span className={styles.categoryDragIcon} aria-hidden="true">
-                              <DragHandIcon />
-                            </span>
-                            <button
-                              type="button"
-                              className={styles.collapseButton}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                toggleCategoryCollapsed(category.id);
-                              }}
-                              onKeyDown={(event) => event.stopPropagation()}
-                              aria-expanded={!isCollapsed}
-                              aria-label={(isCollapsed ? translations.expandCategoryLabel : translations.collapseCategoryLabel)
-                                .replace('{name}', categoryLabel)}
-                              title={(isCollapsed ? translations.expandCategoryLabel : translations.collapseCategoryLabel)
-                                .replace('{name}', categoryLabel)}
-                            >
-                              {isCollapsed ? <FiChevronDown aria-hidden="true" /> : <FiChevronUp aria-hidden="true" />}
-                            </button>
-                          </span>
-                        )}
-                      />
-                    </div>
+                  <div
+                    className={styles.categoryHeader}
+                    data-category-drag-handle="true"
+                    title={translations.dragCategoryHint}
+                    tabIndex={0}
+                    role="group"
+                    aria-label={translations.reorderCategoryLabel.replace('{name}', categoryLabel)}
+                    onClick={() => handleCategoryTagClick(category.id)}
+                    onKeyDown={(event) => handleMoveCategoryByKeyboard(event, category.id)}
+                  >
+                    <CategoryTag
+                      text={categoryLabel}
+                      color={categoriesColors[category.colorId] || '#fff'}
+                      trailing={(
+                        <span className={styles.categoryActions}>
+                          <button
+                            type="button"
+                            className={styles.collapseButton}
+                            data-category-collapse="true"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              toggleCategoryCollapsed(category.id);
+                            }}
+                            onKeyDown={(event) => event.stopPropagation()}
+                            aria-expanded={!isCollapsed}
+                            aria-label={(isCollapsed ? translations.expandCategoryLabel : translations.collapseCategoryLabel)
+                              .replace('{name}', categoryLabel)}
+                            title={(isCollapsed ? translations.expandCategoryLabel : translations.collapseCategoryLabel)
+                              .replace('{name}', categoryLabel)}
+                          >
+                            {isCollapsed ? <FiChevronDown aria-hidden="true" /> : <FiChevronUp aria-hidden="true" />}
+                          </button>
+                        </span>
+                      )}
+                    />
                   </div>
                 </RowNormal>
                 <div
@@ -819,11 +822,12 @@ function ViewList() {
                       id={item.id}
                       checked={item.checked}
                       selected={selectedItemIds.has(item.id)}
+                      selectionMode={selectedItemIds.size > 0}
                       toggleChecked={handlerToggleChecked}
                       onToggleSelect={handleToggleSelectItem}
+                      onEnterSelection={handleEnterSelection}
                       onSaveItemName={handleSaveItemName}
                       onMoveByKeyboard={handleMoveItemByKeyboard}
-                      dragLabel={translations.dragItemHint}
                       reorderLabel={translations.reorderItemLabel.replace('{name}', item.name)}
                       editLabel={translations.ViewItemTitle}
                       selectLabel={translations.selectItemHint}

@@ -33,7 +33,7 @@ const helpContent = {
         items: [
           {
             label: "Editar un ítem:",
-            text: "Tocá el texto del ítem, escribí el cambio y tocá Enter/Intro o fuera del cuadro.",
+            text: "Tocá una vez el ítem, escribí el cambio y tocá Enter/Intro o fuera del cuadro.",
           },
           {
             label: "Marcar como hecho:",
@@ -45,15 +45,15 @@ const helpContent = {
           },
           {
             label: "Mover un ítem:",
-            text: "Mantené presionado el ícono de la mano (☰) y arrastralo a otra categoría. En la computadora también podés arrastrar con el mouse.",
+            text: "Arrastrá el ítem a otra categoría. En el celular, mantené presionado un instante y después arrastrá.",
           },
           {
             label: "Mover varios ítems:",
-            text: "Tocá el ícono de selección que está al lado del texto en cada ítem que quieras mover. Abajo aparece una barra con «Mover a…» y «Eliminar». También podés usar «Seleccionar todo» o «Limpiar selección».",
+            text: "Mantené presionado un ítem para activar la selección y después tocá los demás para sumarlos. Abajo aparece una barra con «Mover a…» y «Eliminar». También podés usar «Seleccionar todo» o «Limpiar selección». Con teclado, enfocá un ítem y presioná Shift+Enter.",
           },
           {
             label: "Reordenar:",
-            text: "Arrastrá los ítems o las categorías desde el ícono de la mano. Si usás teclado, enfocá el ícono y usá las flechas arriba y abajo.",
+            text: "Arrastrá los ítems o las categorías. Si usás teclado, enfocá el ítem o la categoría y usá las flechas arriba y abajo.",
           },
           {
             label: "Categorías:",
@@ -155,7 +155,7 @@ const helpContent = {
         items: [
           {
             label: "Edit an item:",
-            text: "Tap the item text, type the change and press Enter or tap outside the box.",
+            text: "Tap the item once, type the change and press Enter or tap outside the box.",
           },
           {
             label: "Mark as done:",
@@ -167,15 +167,15 @@ const helpContent = {
           },
           {
             label: "Move an item:",
-            text: "Press and hold the hand icon (☰) and drag it to another category. On a computer you can also drag with the mouse.",
+            text: "Drag the item to another category. On a phone, press and hold it for a moment and then drag.",
           },
           {
             label: "Move several items:",
-            text: "Tap the selection icon next to the text on each item you want to move. A bar appears at the bottom with “Move to…” and “Delete”. You can also use “Select all” or “Clear selection”.",
+            text: "Press and hold an item to turn on selection, then tap the other items to add them. A bar appears at the bottom with “Move to…” and “Delete”. You can also use “Select all” or “Clear selection”. With a keyboard, focus an item and press Shift+Enter.",
           },
           {
             label: "Reorder:",
-            text: "Drag items or categories by the hand icon. If you use a keyboard, focus the icon and use the up and down arrows.",
+            text: "Drag items or categories. If you use a keyboard, focus the item or category and use the up and down arrows.",
           },
           {
             label: "Categories:",

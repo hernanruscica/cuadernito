@@ -31,10 +31,6 @@ body.cuadernito-is-dragging {
   overflow: hidden;
 }
 
-.cuadernito-sortable-fallback [data-drag-handle] {
-  opacity: 0.9;
-}
-
 .cuadernito-sortable-fallback[data-category-group-id] {
   width: min(400px, calc(100vw - 24px));
 }

@@ -3,8 +3,9 @@ import PropTypes from "prop-types";
 import styles from "./ListItem.module.css";
 import CheckButton from "../../Buttons/CheckButton";
 import NoCheckButton from "../../Buttons/NoCheckButton";
-import DragHandIcon from "../../Icons/DragHandIcon";
-import CollectionSelectIcon from "../../Icons/CollectionSelectIcon";
+
+const LONG_PRESS_MS = 450;
+const MOVE_TOLERANCE_PX = 8;
 
 function ListItem({
   text,
@@ -14,8 +15,9 @@ function ListItem({
   onSaveItemName,
   onMoveByKeyboard,
   selected = false,
+  selectionMode = false,
   onToggleSelect,
-  dragLabel = "Drag to reorder",
+  onEnterSelection,
   reorderLabel = "Reorder item",
   editLabel = "Edit item",
   selectLabel = "Select item",
@@ -24,7 +26,9 @@ function ListItem({
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(text);
   const inputRef = useRef(null);
-  const skipBlurRef = useRef(false);
+  const longPressTimerRef = useRef(null);
+  const longPressTriggeredRef = useRef(false);
+  const pointerStartRef = useRef(null);
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
@@ -33,23 +37,27 @@ function ListItem({
     }
   }, [isEditing]);
 
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => {
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+  }, []);
+
   const handleToggleSelection = () => {
     onToggleSelect?.(id);
   };
 
-  const handleStartEdit = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    skipBlurRef.current = false;
+  const handleStartEdit = () => {
     setEditValue(text);
     setIsEditing(true);
   };
 
   const handleFinishEdit = () => {
-    if (skipBlurRef.current) {
-      skipBlurRef.current = false;
-      return;
-    }
     if (editValue.trim() !== "" && editValue !== text) {
       onSaveItemName(id, editValue.trim());
     }
@@ -71,7 +79,31 @@ function ListItem({
     }
   };
 
-  const handleHandleKeyDown = (e) => {
+  const handlePillClick = () => {
+    // A long press already opened selection mode: ignore the click it generates.
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
+    if (selectionMode) {
+      handleToggleSelection();
+    } else {
+      handleStartEdit();
+    }
+  };
+
+  const handlePillKeyDown = (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.shiftKey) {
+      e.preventDefault();
+      onEnterSelection?.(id);
+      return;
+    }
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (selectionMode) handleToggleSelection();
+      else handleStartEdit();
+      return;
+    }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
       e.stopPropagation();
@@ -79,39 +111,42 @@ function ListItem({
     }
   };
 
-  const pillClassName = `${styles.text} ${checked ? styles.checkedText : ""} ${selected ? styles.selectedText : ""}`;
-  const dragHandle = (
-    <span
-      className={styles.dragHandle}
-      data-drag-handle="true"
-      title={dragLabel}
-      role="button"
-      tabIndex={0}
-      aria-label={reorderLabel}
-      onKeyDown={handleHandleKeyDown}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <DragHandIcon />
-    </span>
-  );
+  const handlePointerDown = (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    longPressTriggeredRef.current = false;
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
+    clearLongPressTimer();
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTimerRef.current = null;
+      if (document.body.classList.contains("cuadernito-is-dragging")) return;
+      longPressTriggeredRef.current = true;
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        try {
+          navigator.vibrate(10);
+        } catch {
+          // Haptics are optional; ignore browsers that reject the call.
+        }
+      }
+      onEnterSelection?.(id);
+    }, LONG_PRESS_MS);
+  };
 
-  const selectButton = (
-    <button
-      type="button"
-      className={`${styles.selectButton} ${selected ? styles.selectButtonActive : ""}`}
-      onClick={(e) => {
-        e.stopPropagation();
-        handleToggleSelection();
-      }}
-      onPointerDown={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-      aria-pressed={selected}
-      title={selected ? deselectLabel : selectLabel}
-      aria-label={selected ? deselectLabel : selectLabel}
-    >
-      <CollectionSelectIcon />
-    </button>
-  );
+  const handlePointerMove = (e) => {
+    const start = pointerStartRef.current;
+    if (!start) return;
+    const distance = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (distance > MOVE_TOLERANCE_PX) clearLongPressTimer();
+  };
+
+  const handlePointerEnd = () => {
+    pointerStartRef.current = null;
+    clearLongPressTimer();
+  };
+
+  const pillClassName = `${styles.text} ${checked ? styles.checkedText : ""} ${selected ? styles.selectedText : ""}`;
+  const pillLabel = selectionMode
+    ? (selected ? deselectLabel : selectLabel)
+    : editLabel;
 
   return (
     <div
@@ -131,17 +166,26 @@ function ListItem({
             className={styles.editInput}
             aria-label={editLabel}
           />
-          {dragHandle}
         </div>
       ) : (
         <div
           className={pillClassName}
-          onClick={handleStartEdit}
-          title={editLabel}
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectionMode ? selected : undefined}
+          aria-label={pillLabel}
+          aria-description={reorderLabel}
+          aria-keyshortcuts="Shift+Enter"
+          title={pillLabel}
+          onClick={handlePillClick}
+          onKeyDown={handlePillKeyDown}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerLeave={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
         >
           <p>{text}</p>
-          {selectButton}
-          {dragHandle}
         </div>
       )}
 
@@ -166,8 +210,9 @@ ListItem.propTypes = {
   onSaveItemName: PropTypes.func.isRequired,
   onMoveByKeyboard: PropTypes.func,
   selected: PropTypes.bool,
+  selectionMode: PropTypes.bool,
   onToggleSelect: PropTypes.func,
-  dragLabel: PropTypes.string,
+  onEnterSelection: PropTypes.func,
   reorderLabel: PropTypes.string,
   editLabel: PropTypes.string,
   selectLabel: PropTypes.string,
