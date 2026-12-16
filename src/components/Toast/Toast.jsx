@@ -74,8 +74,8 @@ ToastItem.defaultProps = {
 };
 
 const Toast = ({ messages, onClose, closeLabel = "Close" }) => {
-  const topMessages = messages.filter((toast) => toast.position !== "bottom");
-  const bottomMessages = messages.filter((toast) => toast.position === "bottom");
+  const topMessages = messages.filter((toast) => toast.position === "top");
+  const bottomMessages = messages.filter((toast) => toast.position !== "top");
 
   const renderGroup = (group, position) => (
     <div

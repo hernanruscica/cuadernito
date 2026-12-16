@@ -60,8 +60,7 @@ const DataProviderInner = ({ children }) => {
     const isString = typeof input === 'string';
     const actionLabel = isString ? (options.actionLabel ?? null) : (input?.actionLabel ?? null);
     const onAction = isString ? (options.onAction ?? null) : (input?.onAction ?? null);
-    const position = (isString ? options.position : input?.position)
-      ?? (actionLabel && typeof onAction === 'function' ? 'bottom' : 'top');
+    const position = (isString ? options.position : input?.position) ?? 'bottom';
     const toast = isString
       ? {
           id: toastId,
@@ -95,6 +94,11 @@ const DataProviderInner = ({ children }) => {
     return backup;
   }, []);
 
+  const [dataRevision, setDataRevision] = useState(0);
+  const refreshData = useCallback(() => {
+    setDataRevision((revision) => revision + 1);
+  }, []);
+
   const snapshot = useLiveQuery(async () => {
     const [lists, categories, items, templates, settingsRow, backupInfo] = await Promise.all([
       db.lists.orderBy('position').toArray(),
@@ -112,7 +116,7 @@ const DataProviderInner = ({ children }) => {
       settings: settingsRow || null,
       backupInfo: backupInfo || null,
     };
-  }, []);
+  }, [dataRevision]);
 
   const isDataLoaded = snapshot !== undefined;
   const userSettings = useMemo(() => {
@@ -140,11 +144,13 @@ const DataProviderInner = ({ children }) => {
           restored = await restoreUndo(undo);
         } catch (error) {
           console.error('No se pudo deshacer la acción:', error);
+        } finally {
+          refreshData();
         }
         addToast({ message: restored ? translations.toastUndone : translations.toastUndoError });
       },
     });
-  }, [addToast, translations]);
+  }, [addToast, translations, refreshData]);
 
   const lists = useMemo(() => {
     if (!snapshot) return [];
@@ -178,6 +184,49 @@ const DataProviderInner = ({ children }) => {
     return [...snapshot.templates].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   }, [snapshot]);
 
+  const withDataRefresh = useCallback((action) => async (...args) => {
+    try {
+      return await action(...args);
+    } finally {
+      // Fuerza una nueva lectura de IndexedDB además del evento de liveQuery.
+      // Así la UI se actualiza siempre, incluso si el navegador no emite el cambio.
+      refreshData();
+    }
+  }, [refreshData]);
+
+  const actions = useMemo(() => ({
+    // Lists
+    addList: withDataRefresh(createList),
+    editList: withDataRefresh(editList),
+    deleteListFromContext: withDataRefresh(deleteList),
+    // Items
+    addItemToList: withDataRefresh(addItemToList),
+    editItemFromList: withDataRefresh(editItemFromList),
+    deleteItemFromList: withDataRefresh(deleteItemFromList),
+    deleteItemsFromList: withDataRefresh(deleteItemsFromList),
+    deleteCheckedItems: withDataRefresh(deleteCheckedItems),
+    setAllItemsChecked: withDataRefresh(setAllItemsChecked),
+    moveItem: withDataRefresh(moveItem),
+    moveItems: withDataRefresh(moveItems),
+    moveItemsFromCategory: withDataRefresh(moveItemsFromCategory),
+    // Categories
+    addListCategory: withDataRefresh(addListCategory),
+    editListCategory: withDataRefresh(editListCategory),
+    deleteListCategory: withDataRefresh(deleteListCategory),
+    moveCategory: withDataRefresh(moveCategory),
+    // Templates
+    addUserTemplate: withDataRefresh(addUserTemplate),
+    updateUserTemplate: withDataRefresh(updateUserTemplate),
+    deleteUserTemplate: withDataRefresh(deleteUserTemplate),
+    duplicateUserTemplate: withDataRefresh(duplicateUserTemplate),
+    // Undo
+    restoreUndo: withDataRefresh(restoreUndo),
+    // Settings & backup
+    editUserSetting: withDataRefresh(saveUserSettings),
+    exportBackup: withDataRefresh(exportBackup),
+    importBackup: withDataRefresh(importDatabase),
+  }), [withDataRefresh, exportBackup]);
+
   const value = {
     lists,
     items: [],
@@ -192,36 +241,7 @@ const DataProviderInner = ({ children }) => {
     themes: defaultThemes,
     userTemplates,
     lastBackupAt: snapshot?.backupInfo?.lastBackupAt || null,
-    // Lists
-    addList: createList,
-    editList,
-    deleteListFromContext: deleteList,
-    // Items
-    addItemToList,
-    editItemFromList,
-    deleteItemFromList,
-    deleteItemsFromList,
-    deleteCheckedItems,
-    setAllItemsChecked,
-    moveItem,
-    moveItems,
-    moveItemsFromCategory,
-    // Categories
-    addListCategory,
-    editListCategory,
-    deleteListCategory,
-    moveCategory,
-    // Templates
-    addUserTemplate,
-    updateUserTemplate,
-    deleteUserTemplate,
-    duplicateUserTemplate,
-    // Undo
-    restoreUndo,
-    // Settings & backup
-    editUserSetting: saveUserSettings,
-    exportBackup,
-    importBackup: importDatabase,
+    ...actions,
   };
 
   return (
