@@ -22,3 +22,14 @@
     height: auto;
     margin-right: 10px;
 }
+
+.NavBarBtn.danger {
+    border-color: #c0392b;
+}
+
+.NavBarBtn.danger:hover,
+.NavBarBtn.danger:focus-visible {
+    background-color: #c0392b;
+    border-color: #c0392b;
+    color: #ffffff;
+}

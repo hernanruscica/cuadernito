@@ -3,25 +3,41 @@ import PropTypes from "prop-types";
 import styles from "./RowButtonInput.module.css";
 
 const RowButtonInput = forwardRef(function RowButtonInput(
-  { placeholder = "", children, button, textValue = '', handleAction, onFocus, onKeyDown, onBlur },
+  { placeholder = "", children, button, textValue = '', handleAction, onFocus, onKeyDown, onBlur, multiline = false },
   ref,
 ) {
+  const fieldClassName = `${styles.RowButtonInputInput} ${multiline ? styles.RowButtonInputTextarea : ''}`;
+
   return (
     <div className={styles.RowButtonInputContainer}>
       <div className={styles.RowButtonInputItem}>
-        <input
-          type="text"
-          maxLength="24"
-          placeholder={placeholder}
-          value={textValue}
-          className={styles.RowButtonInputInput}
-          onChange={handleAction}
-          onFocus={onFocus}
-          onKeyDown={onKeyDown}
-          onBlur={onBlur}
-          ref={ref}
-          aria-label={placeholder}
-        />
+        {multiline ? (
+          <textarea
+            rows={2}
+            placeholder={placeholder}
+            value={textValue}
+            className={fieldClassName}
+            onChange={handleAction}
+            onFocus={onFocus}
+            onKeyDown={onKeyDown}
+            onBlur={onBlur}
+            ref={ref}
+            aria-label={placeholder}
+          />
+        ) : (
+          <input
+            type="text"
+            placeholder={placeholder}
+            value={textValue}
+            className={fieldClassName}
+            onChange={handleAction}
+            onFocus={onFocus}
+            onKeyDown={onKeyDown}
+            onBlur={onBlur}
+            ref={ref}
+            aria-label={placeholder}
+          />
+        )}
         {button}
       </div>
       {children && <div className={styles.RowButtonInputItem}>{children}</div>}
@@ -38,6 +54,7 @@ RowButtonInput.propTypes = {
   onFocus: PropTypes.func,
   onKeyDown: PropTypes.func,
   onBlur: PropTypes.func,
+  multiline: PropTypes.bool,
 };
 
 export default RowButtonInput;

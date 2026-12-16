@@ -15,6 +15,7 @@ export const ModalConfirm = ({
   onClickNot,
   yesText,
   notText,
+  danger = false,
 }) => {
   const context = useContext(DataContext);
   const translations = context?.translations;
@@ -32,7 +33,7 @@ export const ModalConfirm = ({
           <FiXCircle />
         </ModalButton>
 
-        <ModalButton onClickHandler={onClickYes} text={confirmLabel}>
+        <ModalButton onClickHandler={onClickYes} text={confirmLabel} danger={danger}>
           <FiTrash2 />
         </ModalButton>
       </div>
@@ -49,4 +50,5 @@ ModalConfirm.propTypes = {
   onClickNot: PropTypes.func,
   yesText: PropTypes.string,
   notText: PropTypes.string,
+  danger: PropTypes.bool,
 };

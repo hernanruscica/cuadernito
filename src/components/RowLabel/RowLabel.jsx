@@ -6,8 +6,7 @@ function RowLabel({ text = '', info = '', children=null }) {
     <div className={styles.RowLabelContainer}>
       {children}
       <h1 className={styles.RowLabelText}>{text}</h1>
-      <p className={styles.RowLabelInfo}>{info}</p>
-     <div ></div>
+      {info && <p className={styles.RowLabelInfo}>{info}</p>}
     </div>
   );
 }

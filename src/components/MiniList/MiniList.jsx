@@ -1,13 +1,19 @@
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import styles from './MiniList.module.css';
-import { FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiPlus, FiTrash2, FiThumbsUp, FiThumbsDown } from "react-icons/fi";
 
 const MiniList = ({
   children,
   id,
   subtitle01 = 'empty',
   subtitle02 = '',
+  summary = '',
+  counts = '',
+  progress = '',
+  isComplete = false,
+  completeLabel = 'Complete',
+  incompleteLabel = 'Incomplete',
   onClick,
   onDelete,
   deleteLabel = 'Delete list',
@@ -27,7 +33,9 @@ const MiniList = ({
           </div>
         </div>
         <div className={styles.listSection}>
-          {subtitle01} - <strong>{subtitle02}</strong>
+          <span className={styles.listSummary}>
+            {subtitle01} - <strong>{subtitle02}</strong>
+          </span>
         </div>
       </Link>
     );
@@ -41,8 +49,32 @@ const MiniList = ({
             {children}
           </div>
           <div className={styles.listSection}>
-            {subtitle01} - <strong>{subtitle02}</strong>
+            {summary ? (
+              <div className={styles.listSummary}>{summary}</div>
+            ) : (
+              <div className={styles.listSummary}>
+                {subtitle01} - <strong>{subtitle02}</strong>
+              </div>
+            )}
           </div>
+          {counts && (
+            <div className={styles.listSection}>
+              <div className={styles.listSummary}>{counts}</div>
+            </div>
+          )}
+          {progress && (
+            <div className={styles.listSection}>
+              <div className={styles.listProgressRow}>
+                <span className={styles.listProgressText}>{progress}</span>
+                <span
+                  className={`${styles.completionBadge} ${isComplete ? styles.completeBadge : styles.incompleteBadge}`}
+                >
+                  {isComplete ? <FiThumbsUp aria-hidden="true" /> : <FiThumbsDown aria-hidden="true" />}
+                  <span>{isComplete ? completeLabel : incompleteLabel}</span>
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       </Link>
       {onDelete && (
@@ -69,6 +101,12 @@ MiniList.propTypes = {
   id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
   subtitle01: PropTypes.string,
   subtitle02: PropTypes.string,
+  summary: PropTypes.string,
+  counts: PropTypes.string,
+  progress: PropTypes.string,
+  isComplete: PropTypes.bool,
+  completeLabel: PropTypes.string,
+  incompleteLabel: PropTypes.string,
   onClick: PropTypes.func,
   onDelete: PropTypes.func,
   deleteLabel: PropTypes.string,

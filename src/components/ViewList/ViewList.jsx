@@ -4,9 +4,7 @@ import ListItem from "./ListItem/ListItem";
 import RowButtonInput from "../RowButtonInput/RowButtonInput";
 import RowLabel from "../RowLabel/RowLabel";
 
-import DeleteButton from "../Buttons/DeleteButton";
-
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { DataContext } from "../../context/DataContext";
 
 import AddItemButton from "../AddItemButton/AddItemButton";
@@ -15,10 +13,11 @@ import SaveTemplateModal from "../SaveTemplateModal/SaveTemplateModal";
 
 import { ModalChangeCategory } from "../MyModals/ModalChangeCategory";
 import { ModalMoveItemsToCategory } from "../MyModals/ModalMoveItemsToCategory";
-import { ModalConfirm } from "../MyModals/ModalConfirm";
 import CategoryTag from "../CategoryTag/CategoryTag";
+import DragVerticalIcon from "../Icons/DragVerticalIcon";
 import { RowNormal } from "../RowNormal/RowNormal";
 import { hasTemplateCategoryChanges, snapshotCategories } from "../../db/database";
+import { getListStats } from "../../utils/listStats";
 
 import Sortable from "sortablejs";
 import "./sortable.css";
@@ -32,7 +31,6 @@ function ViewList() {
     editList,
     addItemToList,
     editItemFromList,
-    deleteListFromContext,
     deleteItemFromList,
     deleteItemsFromList,
     translations,
@@ -49,14 +47,12 @@ function ViewList() {
   } = useContext(DataContext);
   const { listId } = useParams();
 
-  const navigate = useNavigate();
   const sheetRef = useRef(null);
   const inputEditListRef = useRef(null);
   const sortableInstancesRef = useRef([]);
   const categoryDragActiveRef = useRef(false);
 
   const [inputValueListName, setInputValueListName] = useState('');
-  const [showModalDelete, setShowModalDelete] = useState(false);
 
   const [inputValue, setInputValue] = useState("");
   const [groupCategoryId, setGroupCategoryId] = useState(null);
@@ -73,6 +69,7 @@ function ViewList() {
 
   const categories = useMemo(() => currentList?.categories || [], [currentList]);
   const items = useMemo(() => currentList?.items || [], [currentList]);
+  const listStats = useMemo(() => getListStats(currentList), [currentList]);
 
   const catName = useCallback((cat) => {
     const lang = userSettings.language || 'es';
@@ -383,7 +380,7 @@ function ViewList() {
         group: { name: 'cuadernito-categories', pull: false, put: false },
         handle: '[data-category-drag-handle]',
         draggable: '[data-category-group-id]',
-        filter: 'input, textarea, select, option, a',
+        filter: 'input, textarea, select, option, button, a',
         preventOnFilter: false,
         animation: 180,
         ghostClass: 'cuadernito-sortable-ghost',
@@ -447,25 +444,6 @@ function ViewList() {
     addToast(item.checked ? translations.toastItemUnchecked : translations.toastItemChecked);
   };
 
-  const handleDeleteList = (e) => {
-    e.preventDefault();
-    setShowModalDelete(!showModalDelete);
-  };
-
-  const deleteList = async () => {
-    try {
-      const result = await deleteListFromContext(listId);
-      navigate('/lists', { replace: true });
-      if (result?.undo) {
-        addUndoToast(translations.toastListDeleted, result.undo);
-      } else {
-        addToast(translations.toastListDeleted);
-      }
-    } catch (error) {
-      console.error('No se pudo eliminar la lista:', error);
-    }
-  };
-
   const handleChangeListName = (e) => {
     setInputValueListName(e.target.value);
   };
@@ -492,6 +470,7 @@ function ViewList() {
 
   const handleKeyDownListName = (e) => {
     if (e.key === 'Enter') {
+      e.preventDefault();
       e.target.blur();
     }
   };
@@ -681,11 +660,6 @@ function ViewList() {
     setGroupCategoryId(null);
   };
 
-  const handleCloseModalConfirm = (e) => {
-    e.preventDefault();
-    setShowModalDelete(false);
-  };
-
   if (!currentList) {
     return <div>{translations.loadingLabel}</div>;
   }
@@ -693,20 +667,14 @@ function ViewList() {
   const groupCategory = groupCategoryId
     ? categories.find((category) => category.id === groupCategoryId) || null
     : null;
+  const listSummary = translations.listSummaryLabel
+    .replace('{date}', currentList.createdDate)
+    .replace('{items}', String(listStats.total))
+    .replace('{categories}', String(listStats.categories));
 
   return (
     <>
       <NotebookSheet ref={sheetRef}>
-        <ModalConfirm
-          isOpen={showModalDelete}
-          onClose={handleCloseModalConfirm}
-          itemName={`"${currentList?.name}"`}
-          title={translations.deleteListConfirmMsg}
-          yesText={translations.deleteListYesText}
-          notText={translations.deleteListNotText}
-          onClickNot={handleCloseModalConfirm}
-          onClickYes={deleteList}
-        />
         <ModalChangeCategory
           isOpen={!!groupCategory}
           onClose={() => setGroupCategoryId(null)}
@@ -736,13 +704,9 @@ function ViewList() {
           onFocus={handleFocusListName}
           onKeyDown={handleKeyDownListName}
           onBlur={handleConfirmListName}
+          multiline
         />
-        <RowLabel
-          text={currentList?.createdDate}
-          info={translations.itemsCountLabel.replace('{count}', String(currentList?.items?.length || 0))}
-        >
-          <DeleteButton onClick={handleDeleteList} ariaLabel={translations.rowButtonDeleteList} />
-        </RowLabel>
+        <RowLabel text={listSummary} />
 
         {items.length > 0 && (
           <div className={styles.checkedBar}>
@@ -802,20 +766,31 @@ function ViewList() {
                         text={categoryLabel}
                         color={categoriesColors[category.colorId] || '#fff'}
                         onClick={() => handleCategoryTagClick(category.id)}
+                        trailing={(
+                          <span className={styles.categoryActions}>
+                            <span className={styles.categoryDragIcon} aria-hidden="true">
+                              <DragVerticalIcon />
+                            </span>
+                            <button
+                              type="button"
+                              className={styles.collapseButton}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                toggleCategoryCollapsed(category.id);
+                              }}
+                              onKeyDown={(event) => event.stopPropagation()}
+                              aria-expanded={!isCollapsed}
+                              aria-label={(isCollapsed ? translations.expandCategoryLabel : translations.collapseCategoryLabel)
+                                .replace('{name}', categoryLabel)}
+                              title={(isCollapsed ? translations.expandCategoryLabel : translations.collapseCategoryLabel)
+                                .replace('{name}', categoryLabel)}
+                            >
+                              {isCollapsed ? <FiChevronDown aria-hidden="true" /> : <FiChevronUp aria-hidden="true" />}
+                            </button>
+                          </span>
+                        )}
                       />
                     </div>
-                    <button
-                      type="button"
-                      className={styles.collapseButton}
-                      onClick={() => toggleCategoryCollapsed(category.id)}
-                      aria-expanded={!isCollapsed}
-                      aria-label={(isCollapsed ? translations.expandCategoryLabel : translations.collapseCategoryLabel)
-                        .replace('{name}', categoryLabel)}
-                      title={(isCollapsed ? translations.expandCategoryLabel : translations.collapseCategoryLabel)
-                        .replace('{name}', categoryLabel)}
-                    >
-                      {isCollapsed ? <FiChevronDown aria-hidden="true" /> : <FiChevronUp aria-hidden="true" />}
-                    </button>
                   </div>
                 </RowNormal>
                 <div

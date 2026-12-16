@@ -12,12 +12,15 @@
 }
 
 .RowLabelText{
+  flex: 1;
+  min-width: 0;
   padding: 2px ;
   font-size: var(--rowFontSize);
   font-size: 0.9em;
   margin: 0;
   font-weight: 400;
   user-select: none;
+  overflow-wrap: anywhere;
 }
 .RowLabelInfo{
   width: 60px;   

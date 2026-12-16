@@ -36,18 +36,48 @@ const categoryFiles = {
 };
 
 import { ModalConfirm } from "../MyModals/ModalConfirm";
+import { getListStats } from "../../utils/listStats";
 
 function Home() {
   const { lists, addList, deleteListFromContext, translations, addToast, addUndoToast, userSettings } = useContext(DataContext);
   const navigate = useNavigate();
   const [searchInputText, setSearchInputText] = useState('');
+  const [sortKey, setSortKey] = useState('createdAt');
+  const [sortDirection, setSortDirection] = useState('desc');
+  const [hideCompleted, setHideCompleted] = useState(false);
 
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
 
-  const filteredLists = lists.filter(list =>
-    (list.name || '').toLowerCase().includes(searchInputText)
-  );
+  const filteredLists = lists.filter((list) => {
+    if (!(list.name || '').toLowerCase().includes(searchInputText)) return false;
+    if (hideCompleted && getListStats(list).isComplete) return false;
+    return true;
+  });
+
+  const sortedLists = [...filteredLists].sort((a, b) => {
+    let diff = 0;
+    if (sortKey === 'createdAt') {
+      diff = String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+    } else if (sortKey === 'completion') {
+      diff = getListStats(a).percent - getListStats(b).percent;
+    } else if (sortKey === 'items') {
+      diff = getListStats(a).total - getListStats(b).total;
+    }
+    if (diff === 0) {
+      diff = String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+    }
+    return sortDirection === 'desc' ? -diff : diff;
+  });
+
+  const handleSortChange = (nextKey) => {
+    if (nextKey === sortKey) {
+      setSortDirection((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortKey(nextKey);
+      setSortDirection('desc');
+    }
+  };
 
   const handleAddNewList = (e) => {
     e.preventDefault();
@@ -142,6 +172,7 @@ function Home() {
         notText={translations.deleteListNotText}
         onClickNot={handleCancelDelete}
         onClickYes={handleConfirmDelete}
+        danger
       />
 
       <ModalSelectTemplate
@@ -150,23 +181,49 @@ function Home() {
         onStartFromScratch={handleStartFromScratch}
         onSelectTemplate={handleSelectTemplate}
       />
-      <SearchNavBar value={searchInputText} onChange={handleChangeInputText} listsQty={filteredLists.length} />
+      <SearchNavBar
+        value={searchInputText}
+        onChange={handleChangeInputText}
+        listsQty={sortedLists.length}
+        sortKey={sortKey}
+        sortDirection={sortDirection}
+        onSortChange={handleSortChange}
+        hideCompleted={hideCompleted}
+        onToggleHideCompleted={() => setHideCompleted((prev) => !prev)}
+      />
       <AddListButton
         textNewList={translations.listName}
         onClick={handleAddNewList} />
 
-      {filteredLists.map((list) => (
-        <MiniList
-          id={list.id}
-          subtitle01={list.createdDate}
-          subtitle02={translations.itemsCountLabel.replace('{count}', String(list.items.length))}
-          key={list.id}
-          onDelete={() => setDeleteCandidate(list)}
-          deleteLabel={translations.rowButtonDeleteList}
-        >
-          <span>{list.name}</span>
-        </MiniList>
-      ))}
+      {sortedLists.map((list) => {
+        const stats = getListStats(list);
+        const summary = translations.listCreatedLabel
+          .replace('{date}', list.createdDate);
+        const counts = translations.listCountsLabel
+          .replace('{items}', String(stats.total))
+          .replace('{categories}', String(stats.categories));
+        const progress = translations.listProgressLabel
+          .replace('{done}', String(stats.done))
+          .replace('{total}', String(stats.total))
+          .replace('{percent}', String(stats.percent));
+
+        return (
+          <MiniList
+            id={list.id}
+            key={list.id}
+            summary={summary}
+            counts={counts}
+            progress={progress}
+            isComplete={stats.isComplete}
+            completeLabel={translations.listCompleteBadge}
+            incompleteLabel={translations.listIncompleteBadge}
+            onDelete={() => setDeleteCandidate(list)}
+            deleteLabel={translations.rowButtonDeleteList}
+          >
+            <span>{list.name}</span>
+          </MiniList>
+        );
+      })}
     </div>
   );
 }

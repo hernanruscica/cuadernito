@@ -32,6 +32,14 @@
   border: 2px solid var(--primaryColor); /* Cambia el borde cuando se está tipeando */
 }
 
+.RowButtonInputTextarea {
+  resize: none;
+  overflow-y: auto;
+  line-height: 1.2;
+  min-height: 2.4em;
+  padding: 0;
+}
+
 .RowButtonInputIcon {
  cursor: pointer;
   border: none;

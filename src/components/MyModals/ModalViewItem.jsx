@@ -159,7 +159,7 @@ const ModalViewItem = ({ isOpen, onClose, item, listId, addToast = null }) => {
       onClickYes={handleConfirmDelete}
       notText={translations.deleteItemNotText}
       yesText={translations.deleteItemYesText}
-      isOpen={isDeleteConfirmationOpen} onClose={handleCancelDelete}
+      isOpen={isDeleteConfirmationOpen} onClose={handleCancelDelete} danger
     />
     <ModalChangeCategory
       isOpen={isChangeCategoryOpen}      

@@ -3,7 +3,8 @@ import PropTypes from "prop-types";
 import styles from "./ListItem.module.css";
 import CheckButton from "../../Buttons/CheckButton";
 import NoCheckButton from "../../Buttons/NoCheckButton";
-import { FiMenu, FiTrash2, FiEdit2 } from "react-icons/fi";
+import { FiTrash2, FiEdit2 } from "react-icons/fi";
+import DragVerticalIcon from "../../Icons/DragVerticalIcon";
 
 function ListItem({
   text,
@@ -78,6 +79,7 @@ function ListItem({
   const handleKeyDown = (e) => {
     e.stopPropagation();
     if (e.key === "Enter") {
+      e.preventDefault();
       handleFinishEdit();
     } else if (e.key === "Escape") {
       handleCancelEdit();
@@ -93,6 +95,20 @@ function ListItem({
   };
 
   const pillClassName = `${styles.text} ${checked ? styles.checkedText : ""} ${selected ? styles.selectedText : ""}`;
+  const dragHandle = (
+    <span
+      className={styles.dragHandle}
+      data-drag-handle="true"
+      title={dragLabel}
+      role="button"
+      tabIndex={0}
+      aria-label={reorderLabel}
+      onKeyDown={handleHandleKeyDown}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <DragVerticalIcon />
+    </span>
+  );
 
   return (
     <div
@@ -112,9 +128,10 @@ function ListItem({
           >
             <FiTrash2 aria-hidden="true" />
           </button>
-          <input
+          <textarea
             ref={inputRef}
             value={editValue}
+            rows={2}
             onChange={(e) => setEditValue(e.target.value)}
             onBlur={handleFinishEdit}
             onKeyDown={handleKeyDown}
@@ -122,6 +139,7 @@ function ListItem({
             className={styles.editInput}
             aria-label={editLabel}
           />
+          {dragHandle}
         </div>
       ) : (
         <div
@@ -156,6 +174,7 @@ function ListItem({
             </>
           )}
           <p>{text}</p>
+          {dragHandle}
         </div>
       )}
 
@@ -168,18 +187,6 @@ function ListItem({
       >
         {checked ? <CheckButton /> : <NoCheckButton />}
       </button>
-
-      <span
-        className={styles.dragHandle}
-        data-drag-handle="true"
-        title={dragLabel}
-        role="button"
-        tabIndex={0}
-        aria-label={reorderLabel}
-        onKeyDown={handleHandleKeyDown}
-      >
-        <FiMenu aria-hidden="true" />
-      </span>
     </div>
   );
 }
