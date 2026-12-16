@@ -3,18 +3,34 @@ import SettingsButton from "../Buttons/SettingsButton";
 import NotebookButton from '../Buttons/NotebookButton';
 import PreviousButton from '../Buttons/PreviousButton';
 import HeaderAppButton from "./HeaderAppButton";
-import { useContext, useState, useEffect } from 'react';
+import { useContext, useState, useEffect, useRef } from 'react';
 import { DataContext } from '../../context/DataContext';
 import { ModalSettings } from '../MyModals/ModalSettings';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 const HeaderApp = () => {
-    const { translations, isDataLoaded, userSettings, editUserSetting, themes, addToast } = useContext(DataContext);  
+    const { translations, isDataLoaded, userSettings, editUserSetting, themes, addToast, toasts } = useContext(DataContext);  
     const [ showSettingsModal, setShowSettingsModal] = useState(false);
     const [ currentUserSettings, setCurrentUserSettings] = useState({});
     const [ backupUserSettings, setBackupUserSettings] = useState({});
+    const logoRef = useRef(null);
+    const seenToastIdsRef = useRef(new Set());
     const navigate =  useNavigate();
     const location = useLocation();
+
+    useEffect(() => {
+        const newToasts = toasts.filter((toast) => !seenToastIdsRef.current.has(toast.id));
+        toasts.forEach((toast) => seenToastIdsRef.current.add(toast.id));
+        if (!newToasts.length) return;
+
+        const logo = logoRef.current;
+        if (!logo) return;
+
+        // Reinicia la animación aunque ya haya un toast anterior visible.
+        logo.classList.remove(styles.headerImageWiggle);
+        void logo.offsetWidth;
+        logo.classList.add(styles.headerImageWiggle);
+    }, [toasts]);
 
     const handlerSettings = (e) => {
         e.preventDefault();        
@@ -104,7 +120,15 @@ const HeaderApp = () => {
             data={data}
             />             
     
-            <img src="/images/Cuadernitoapp50opacity.png" alt="Cuadernito app" title="Cuadernito app"  className={styles.headerImage} onClick={goHome}/>
+            <img
+                ref={logoRef}
+                src="/images/Cuadernito-logo-barra.png"
+                alt="Cuadernito app"
+                title="Cuadernito app"
+                className={styles.headerImage}
+                onClick={goHome}
+                onAnimationEnd={(e) => e.currentTarget.classList.remove(styles.headerImageWiggle)}
+            />
 
             <HeaderAppButton onClickHandler={GoBack} 
                 text={translations.backButton} >

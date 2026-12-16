@@ -20,7 +20,39 @@
 .headerImage{    
     width: 70px;
     height: 70px;     
-    object-fit: cover;
+    object-fit: contain;
     cursor: pointer;
+    transform-origin: 50% 65%;
+}
+
+.headerImageWiggle {
+    animation: logoToastNudge 0.7s ease-in-out;
+}
+
+@keyframes logoToastNudge {
+    0% {
+        transform: rotate(0deg) translateY(0) scale(1);
+    }
+    18% {
+        transform: rotate(-9deg) translateY(-5px) scale(1.07);
+    }
+    36% {
+        transform: rotate(8deg) translateY(-3px) scale(1.07);
+    }
+    54% {
+        transform: rotate(-5deg) translateY(-3px) scale(1.04);
+    }
+    72% {
+        transform: rotate(4deg) translateY(-1px) scale(1.02);
+    }
+    100% {
+        transform: rotate(0deg) translateY(0) scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .headerImageWiggle {
+        animation: none;
+    }
 }
 
