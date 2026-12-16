@@ -2,8 +2,16 @@
   width: 100%;
 }
 
-.categoryTagWrapper {
+.categoryHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
+}
+
+.categoryTagWrapper {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   cursor: grab;
@@ -20,10 +28,44 @@
   cursor: inherit;
 }
 
+.collapseButton {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  border: solid 1px var(--textNormalColor);
+  background-color: var(--notebookBackColor);
+  color: var(--textNormalColor);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.collapseButton:hover,
+.collapseButton:focus-visible {
+  background-color: var(--notebookAccentColor);
+  color: #ffffff;
+}
+
+.collapseButton svg {
+  width: 20px;
+  height: 20px;
+}
+
 .itemsList {
   min-height: 8px;
   padding-bottom: 4px;
   transition: background-color 0.2s ease;
+}
+
+.itemsListCollapsed {
+  min-height: 0;
+  padding-bottom: 0;
+  height: 0;
+  overflow: hidden;
 }
 
 .saveRow {

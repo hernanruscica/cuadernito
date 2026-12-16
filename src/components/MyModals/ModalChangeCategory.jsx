@@ -175,15 +175,9 @@ const finalCategories = currentValid
     if (!item || !selectedCategory) return;
     try {
       if (item.categoryId !== selectedCategory.id) {
-        const result = await moveItem(listId, item.id, selectedCategory.id);
-        if (result?.undo) {
-          addUndoToast(translations.toastCategoryChanged, result.undo);
-        } else {
-          addToast(translations.toastCategoryChanged);
-        }
-      } else {
-        addToast(translations.toastCategoryChanged);
+        await moveItem(listId, item.id, selectedCategory.id);
       }
+      addToast(translations.toastCategoryChanged);
       if (setItemCategory) setItemCategory(selectedCategory);
     } catch (error) {
       console.error('No se pudo cambiar la categoría del item:', error);

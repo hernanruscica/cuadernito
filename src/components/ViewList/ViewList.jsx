@@ -10,7 +10,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { DataContext } from "../../context/DataContext";
 
 import AddItemButton from "../AddItemButton/AddItemButton";
-import { FiSave, FiRefreshCw, FiMove, FiTrash2, FiX } from 'react-icons/fi';
+import { FiSave, FiRefreshCw, FiMove, FiTrash2, FiX, FiChevronDown, FiChevronUp } from 'react-icons/fi';
 import SaveTemplateModal from "../SaveTemplateModal/SaveTemplateModal";
 
 import { ModalChangeCategory } from "../MyModals/ModalChangeCategory";
@@ -64,6 +64,7 @@ function ViewList() {
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [hideChecked, setHideChecked] = useState(false);
   const [selectedItemIds, setSelectedItemIds] = useState(() => new Set());
+  const [collapsedCategoryIds, setCollapsedCategoryIds] = useState(() => new Set());
 
   const currentList = useMemo(
     () => lists.find((list) => String(list.id) === String(listId)) || null,
@@ -98,7 +99,17 @@ function ViewList() {
     setShowMoveModal(false);
     setHideChecked(false);
     setSelectedItemIds((previous) => (previous.size > 0 ? new Set() : previous));
+    setCollapsedCategoryIds((previous) => (previous.size > 0 ? new Set() : previous));
   }, [listId]);
+
+  const toggleCategoryCollapsed = useCallback((categoryId) => {
+    setCollapsedCategoryIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(categoryId)) next.delete(categoryId);
+      else next.add(categoryId);
+      return next;
+    });
+  }, []);
 
   const itemsByCategory = useMemo(() => {
     const map = new Map();
@@ -172,7 +183,6 @@ function ViewList() {
     moveItems,
     moveCategory,
     addToast,
-    addUndoToast,
     selectedItemIds,
     displayedCategories,
     itemsByCategory,
@@ -212,7 +222,6 @@ function ViewList() {
         moveItem: moveItemAction,
         moveItems: moveItemsAction,
         addToast: notify,
-        addUndoToast: notifyUndo,
         translations: t,
         selectedItemIds: selected,
         displayedCategories: visibleCategories,
@@ -234,7 +243,7 @@ function ViewList() {
         Promise.resolve(moveItemsAction(currentListId, orderedSelectedIds, toCategoryId))
           .then((result) => {
             if (result?.moved) {
-              notifyUndo(t.toastCategoryChanged, result.undo);
+              notify(t.toastCategoryChanged);
             }
             setSelectedItemIds(new Set());
           })
@@ -269,7 +278,7 @@ function ViewList() {
             const message = result.moved
               ? t.toastCategoryChanged
               : t.toastItemMoved.replace('{name}', item.textContent?.trim() || '');
-            notifyUndo(message, result.undo);
+            notify(message);
           }
           if (draggedIsSelected) {
             setSelectedItemIds(new Set());
@@ -547,7 +556,7 @@ function ViewList() {
       const result = await moveItems(listId, orderedIds, targetCategoryId);
       setSelectedItemIds(new Set());
       if (result?.moved) {
-        addUndoToast(translations.toastCategoryChanged, result.undo);
+        addToast(translations.toastCategoryChanged);
       }
     } catch (error) {
       console.error('No se pudieron mover los items:', error);
@@ -578,14 +587,14 @@ function ViewList() {
     Promise.resolve(moveItem(listId, itemId, item.categoryId, targetIndex))
       .then((result) => {
         if (result?.undo) {
-          addUndoToast(translations.toastItemMoved.replace('{name}', item.name), result.undo);
+          addToast(translations.toastItemMoved.replace('{name}', item.name));
         }
       })
       .catch((error) => {
         console.error('No se pudo mover el item con el teclado:', error);
         addToast(translations.toastMoveError);
       });
-  }, [items, itemsByCategory, hideChecked, listId, moveItem, addUndoToast, addToast, translations]);
+  }, [items, itemsByCategory, hideChecked, listId, moveItem, addToast, translations]);
 
   const handleMoveCategoryByKeyboard = useCallback((event, categoryId) => {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -662,7 +671,7 @@ function ViewList() {
       try {
         const result = await moveItemsFromCategory(listId, groupCategoryId, selectedCategory.id);
         if (result?.moved) {
-          addUndoToast(translations.toastCategoryChanged, result.undo);
+          addToast(translations.toastCategoryChanged);
         }
       } catch (error) {
         console.error('No se pudieron mover los items de categoría:', error);
@@ -774,27 +783,46 @@ function ViewList() {
         <div data-categories-container>
           {displayedCategories.map(category => {
             const itemsInCategory = visibleItemsByCategory.get(category.id) || [];
+            const isCollapsed = collapsedCategoryIds.has(category.id);
+            const categoryLabel = catName(category);
             return (
               <div key={category.id} className={styles.categoryGroup} data-category-group-id={category.id}>
                 <RowNormal>
-                  <div
-                    className={styles.categoryTagWrapper}
-                    data-category-drag-handle="true"
-                    title={translations.dragCategoryHint}
-                    tabIndex={0}
-                    role="group"
-                    aria-label={translations.reorderCategoryLabel.replace('{name}', catName(category))}
-                    onKeyDown={(event) => handleMoveCategoryByKeyboard(event, category.id)}
-                  >
-                    <CategoryTag
-                      text={catName(category)}
-                      color={categoriesColors[category.colorId] || '#fff'}
-                      onClick={() => handleCategoryTagClick(category.id)}
-                    />
+                  <div className={styles.categoryHeader}>
+                    <div
+                      className={styles.categoryTagWrapper}
+                      data-category-drag-handle="true"
+                      title={translations.dragCategoryHint}
+                      tabIndex={0}
+                      role="group"
+                      aria-label={translations.reorderCategoryLabel.replace('{name}', categoryLabel)}
+                      onKeyDown={(event) => handleMoveCategoryByKeyboard(event, category.id)}
+                    >
+                      <CategoryTag
+                        text={categoryLabel}
+                        color={categoriesColors[category.colorId] || '#fff'}
+                        onClick={() => handleCategoryTagClick(category.id)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.collapseButton}
+                      onClick={() => toggleCategoryCollapsed(category.id)}
+                      aria-expanded={!isCollapsed}
+                      aria-label={(isCollapsed ? translations.expandCategoryLabel : translations.collapseCategoryLabel)
+                        .replace('{name}', categoryLabel)}
+                      title={(isCollapsed ? translations.expandCategoryLabel : translations.collapseCategoryLabel)
+                        .replace('{name}', categoryLabel)}
+                    >
+                      {isCollapsed ? <FiChevronDown aria-hidden="true" /> : <FiChevronUp aria-hidden="true" />}
+                    </button>
                   </div>
                 </RowNormal>
-                <div className={styles.itemsList} data-category-id={category.id}>
-                  {itemsInCategory.map(item => (
+                <div
+                  className={`${styles.itemsList} ${isCollapsed ? styles.itemsListCollapsed : ''}`}
+                  data-category-id={category.id}
+                >
+                  {!isCollapsed && itemsInCategory.map(item => (
                     <ListItem
                       text={item.name}
                       key={item.id}

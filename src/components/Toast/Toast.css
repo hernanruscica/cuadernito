@@ -1,6 +1,5 @@
 .toast-container {
   position: fixed;
-  bottom: 180px;
   left: 16px;
   right: 16px;
   display: flex;
@@ -9,6 +8,18 @@
   gap: 10px;
   z-index: 9999;
   pointer-events: none;
+}
+
+.toast-container--top {
+  top: 16px;
+}
+
+.toast-container--bottom {
+  bottom: 130px;
+}
+
+.toast-container--top .toast {
+  animation-name: fadeInFromTop;
 }
 
 .toast {
@@ -86,6 +97,17 @@
   }
 }
 
-body.cuadernito-has-selection .toast-container {
+@keyframes fadeInFromTop {
+  0% {
+    opacity: 0;
+    transform: translateY(-100px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+body.cuadernito-has-selection .toast-container--bottom {
   bottom: 290px;
 }

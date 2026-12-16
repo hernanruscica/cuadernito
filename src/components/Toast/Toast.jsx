@@ -63,6 +63,7 @@ ToastItem.propTypes = {
     actionLabel: PropTypes.string,
     onAction: PropTypes.func,
     dismissible: PropTypes.bool,
+    position: PropTypes.oneOf(["top", "bottom"]),
   }).isRequired,
   onClose: PropTypes.func.isRequired,
   closeLabel: PropTypes.string,
@@ -73,12 +74,26 @@ ToastItem.defaultProps = {
 };
 
 const Toast = ({ messages, onClose, closeLabel = "Close" }) => {
-  return (
-    <div className="toast-container" aria-live="polite" aria-atomic="false">
-      {messages.map((toast) => (
+  const topMessages = messages.filter((toast) => toast.position !== "bottom");
+  const bottomMessages = messages.filter((toast) => toast.position === "bottom");
+
+  const renderGroup = (group, position) => (
+    <div
+      className={`toast-container toast-container--${position}`}
+      aria-live="polite"
+      aria-atomic="false"
+    >
+      {group.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onClose={onClose} closeLabel={closeLabel} />
       ))}
     </div>
+  );
+
+  return (
+    <>
+      {topMessages.length > 0 && renderGroup(topMessages, "top")}
+      {bottomMessages.length > 0 && renderGroup(bottomMessages, "bottom")}
+    </>
   );
 };
 

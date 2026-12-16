@@ -61,22 +61,28 @@ const DataProviderInner = ({ children }) => {
   const addToast = useCallback((input, options = {}) => {
     const toastId = `toast-${Date.now()}-${toastIdRef.current += 1}`;
     const isString = typeof input === 'string';
+    const actionLabel = isString ? (options.actionLabel ?? null) : (input?.actionLabel ?? null);
+    const onAction = isString ? (options.onAction ?? null) : (input?.onAction ?? null);
+    const position = (isString ? options.position : input?.position)
+      ?? (actionLabel && typeof onAction === 'function' ? 'bottom' : 'top');
     const toast = isString
       ? {
           id: toastId,
           message: input,
           duration: options.duration ?? 2000,
-          actionLabel: options.actionLabel ?? null,
-          onAction: options.onAction ?? null,
+          actionLabel,
+          onAction,
           dismissible: options.dismissible ?? false,
+          position,
         }
       : {
           id: input?.id || toastId,
           message: input?.message ?? '',
-          duration: input?.duration ?? (input?.actionLabel ? 6000 : 2000),
-          actionLabel: input?.actionLabel ?? null,
-          onAction: input?.onAction ?? null,
+          duration: input?.duration ?? (actionLabel ? 6000 : 2000),
+          actionLabel,
+          onAction,
           dismissible: input?.dismissible ?? false,
+          position,
         };
     setToasts((previous) => [...previous, toast]);
     return toast.id;
@@ -130,6 +136,7 @@ const DataProviderInner = ({ children }) => {
       message,
       actionLabel: translations.undoAction,
       duration: 6000,
+      position: 'bottom',
       onAction: async () => {
         let restored = false;
         try {
