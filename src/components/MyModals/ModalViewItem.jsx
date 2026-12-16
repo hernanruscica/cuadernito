@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from "react";
-import { useContext } from "react";
+import { useState, useRef, useEffect, useContext, useId } from "react";
+import PropTypes from "prop-types";
 import { DataContext } from "../../context/DataContext";
 import ModalButton from "../ModalButton/ModalButton";
 import EditButton from "../Buttons/EditButton";
@@ -11,13 +11,17 @@ import { ModalConfirm } from "./ModalConfirm";
 import { ModalChangeCategory } from "./ModalChangeCategory";
 import CategoryTag from "../CategoryTag/CategoryTag";
 
-const ModalViewItem = ({ isOpen, onClose, item, listId, addToast=null }) => {
-  const {editItemFromList, deleteItemFromList, translations, categoriesColors } = useContext(DataContext);
+const ModalViewItem = ({ isOpen, onClose, item, listId, addToast = null }) => {
+  const { editItemFromList, deleteItemFromList, translations, categoriesColors, addUndoToast } = useContext(DataContext);
+  const titleId = useId();
+  const categoryLabelId = `${titleId}-category`;
   const [inputValueName, setInputValueName] = useState('');
   const inputValueNameRef = useRef(null);
   const [isDeleteConfirmationOpen, setIsDeleteConfirmationOpen] = useState(false);  
   const [isChangeCategoryOpen, setIsChangeCategoryOpen] = useState(false);
   const [itemCategory, setItemCategory] = useState({});
+  const { userSettings } = useContext(DataContext);
+  const lang = userSettings.language || 'es';
   
   useEffect(() => {
     if (isOpen && inputValueNameRef.current) {
@@ -25,7 +29,6 @@ const ModalViewItem = ({ isOpen, onClose, item, listId, addToast=null }) => {
         inputValueNameRef.current.focus();
       }, 0);
     }
-    setInputValueName(item?.name);
   }, [isOpen]);
 
   useEffect(() => {
@@ -89,10 +92,14 @@ const ModalViewItem = ({ isOpen, onClose, item, listId, addToast=null }) => {
     setInputValueName(e.target.value);
   }
 
-  const deleteItem = () => {
-    deleteItemFromList(listId, item.id);        
-    onClose();    
-    addToast(translations.toastItemDeleted);
+  const deleteItem = async () => {
+    const result = await deleteItemFromList(listId, item.id);
+    onClose();
+    if (result?.undo && addUndoToast) {
+      addUndoToast(translations.toastItemDeleted, result.undo);
+    } else if (addToast) {
+      addToast(translations.toastItemDeleted);
+    }
   }
 
   const updateData = () => {    
@@ -107,14 +114,15 @@ const ModalViewItem = ({ isOpen, onClose, item, listId, addToast=null }) => {
 
   return (
     <>
-    <Modal isOpen={isOpen} onClose={onClose}>
-      <p className="modal-content-paragraph">{translations.ViewItemTitle}</p>
+    <Modal isOpen={isOpen} onClose={onClose} labelledBy={titleId}>
+      <p id={titleId} className="modal-content-paragraph">{translations.ViewItemTitle}</p>
           <div className="inputs-container">
             <div className="input-button">
-              <EditButton onClick={handlerEditName}/>
+              <EditButton onClick={handlerEditName} ariaLabel={translations.ViewItemTitle} />
               <input
                 type="text"
                 className="input"
+                aria-label={translations.ViewItemTitle}
                 value={inputValueName || ''}
                 onChange={handleInputChange}                
                 onKeyUp={handleKeyUp}
@@ -123,12 +131,11 @@ const ModalViewItem = ({ isOpen, onClose, item, listId, addToast=null }) => {
             </div>
           </div>
           <div className="inputs-container">                        
-            <label htmlFor="change_category_tag" ></label>
+            <span id={categoryLabelId} className="sr-only">{translations.changeCategoryTag.replace('{name}', itemCategory.name || translations.noCategory)}</span>
             <CategoryTag 
-              text={`Cambiar  [${itemCategory.name || 'sin categoría'}]`}
+              text={translations.changeCategoryTag.replace('{name}', lang === 'en' ? (itemCategory.nameEn || itemCategory.name || translations.noCategory) : (itemCategory.name || translations.noCategory))}
               color={categoriesColors[itemCategory.colorId] || '#fff'}
               onClick={handleClickChangeCategory}
-              name="change_category_tag"
             />
 
           </div>
@@ -154,8 +161,7 @@ const ModalViewItem = ({ isOpen, onClose, item, listId, addToast=null }) => {
       yesText={translations.deleteItemYesText}
       isOpen={isDeleteConfirmationOpen} onClose={handleCancelDelete}
     />
-    <ModalChangeCategory 
-      title="Change Category modal"
+    <ModalChangeCategory
       isOpen={isChangeCategoryOpen}      
       listId={listId}
       item={item}
@@ -165,6 +171,18 @@ const ModalViewItem = ({ isOpen, onClose, item, listId, addToast=null }) => {
     />
     </>
   );
+};
+
+ModalViewItem.propTypes = {
+  isOpen: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  item: PropTypes.shape({
+    id: PropTypes.string,
+    name: PropTypes.string,
+    categoryId: PropTypes.string,
+  }),
+  listId: PropTypes.string,
+  addToast: PropTypes.func,
 };
 
 export default ModalViewItem;

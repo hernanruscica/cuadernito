@@ -4,9 +4,9 @@ import { FiCheckSquare } from "react-icons/fi";
 
 function CheckButton({onClick}) {
   return (
-    <button className={styles.button} onClick={onClick}>
+    <span className={styles.button} onClick={onClick}>
       <FiCheckSquare  />
-    </button>
+    </span>
   );
 }
 

@@ -10,14 +10,16 @@
     display: flex;
     justify-content: flex-end;    
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
-    transition: all 0.3s ease;
+    transition: opacity 0.3s ease, visibility 0s linear 0.3s;
   }
   
   .modal-backdrop.show {
     opacity: 1;
+    visibility: visible;
     pointer-events: all;
-    transition: all 0.3s ease;
+    transition: opacity 0.3s ease, visibility 0s linear 0s;
   }
   
   .modal-content {
@@ -68,10 +70,17 @@
   
   .close-button {
     position: absolute;
-    top: 10px;
-    right: 10px;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
     background: none;
     border: none;    
+    color: var(--textNormalColor);
+    border-radius: 50%;
     cursor: pointer;
   }
 
@@ -111,4 +120,11 @@
   .input-button{
     display: flex;
     flex-direction: row;
+  }
+  .modal-content:focus {
+    outline: none;
+  }
+
+  .modal-content:focus-visible {
+    outline: none !important;
   }

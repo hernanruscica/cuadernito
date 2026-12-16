@@ -1,32 +1,31 @@
 import { useState, useRef, useEffect } from "react";
+import PropTypes from "prop-types";
 import styles from "./ListItem.module.css";
 import CheckButton from "../../Buttons/CheckButton";
 import NoCheckButton from "../../Buttons/NoCheckButton";
-import { FiMenu, FiTrash2 } from "react-icons/fi";
+import { FiMenu, FiTrash2, FiEdit2 } from "react-icons/fi";
 
-import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-
-function ListItem({ text, id, checked, toggleChecked, onSaveItemName, onDeleteItem }) {
+function ListItem({
+  text,
+  id,
+  checked,
+  toggleChecked,
+  onSaveItemName,
+  onDeleteItem,
+  onMoveByKeyboard,
+  selected = false,
+  onToggleSelect,
+  dragLabel = "Drag to reorder",
+  reorderLabel = "Reorder item",
+  editLabel = "Edit item",
+  deleteLabel = "Delete",
+  selectLabel = "Select item",
+  deselectLabel = "Deselect item",
+}) {
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(text);
   const inputRef = useRef(null);
   const skipBlurRef = useRef(false);
-
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: id.toString() });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.3 : 1,
-  };
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
@@ -35,8 +34,14 @@ function ListItem({ text, id, checked, toggleChecked, onSaveItemName, onDeleteIt
     }
   }, [isEditing]);
 
+  const handleToggleSelection = () => {
+    onToggleSelect?.(id);
+  };
+
   const handleStartEdit = (e) => {
     e.preventDefault();
+    e.stopPropagation();
+    skipBlurRef.current = false;
     setEditValue(text);
     setIsEditing(true);
   };
@@ -57,7 +62,7 @@ function ListItem({ text, id, checked, toggleChecked, onSaveItemName, onDeleteIt
     setIsEditing(false);
   };
 
-  const handleDeletePointerDown = (e) => {
+  const handleActionPointerDown = (e) => {
     e.stopPropagation();
     skipBlurRef.current = true;
   };
@@ -79,26 +84,33 @@ function ListItem({ text, id, checked, toggleChecked, onSaveItemName, onDeleteIt
     }
   };
 
+  const handleHandleKeyDown = (e) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      e.stopPropagation();
+      onMoveByKeyboard?.(id, e.key === "ArrowUp" ? -1 : 1);
+    }
+  };
+
+  const pillClassName = `${styles.text} ${checked ? styles.checkedText : ""} ${selected ? styles.selectedText : ""}`;
+
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      className={`${styles.listItem} ${checked ? styles.checked : ""}`}
-      {...attributes}
-      {...listeners}
+      className={`${styles.listItem} ${checked ? styles.checked : ""} ${selected ? styles.selected : ""}`}
+      data-item-id={id}
     >
-      <span className={styles.dragHandle}>
-        <FiMenu />
-      </span>
-
       {isEditing ? (
-        <div className={`${styles.text} ${checked ? styles.checkedText : ""}`}>
+        <div className={pillClassName}>
           <button
+            type="button"
             className={styles.deleteBtn}
             onClick={handleDelete}
-            onPointerDown={handleDeletePointerDown}
+            onPointerDown={handleActionPointerDown}
+            onMouseDown={(e) => e.stopPropagation()}
+            title={deleteLabel}
+            aria-label={deleteLabel}
           >
-            <FiTrash2 />
+            <FiTrash2 aria-hidden="true" />
           </button>
           <input
             ref={inputRef}
@@ -108,22 +120,86 @@ function ListItem({ text, id, checked, toggleChecked, onSaveItemName, onDeleteIt
             onKeyDown={handleKeyDown}
             onPointerDown={(e) => e.stopPropagation()}
             className={styles.editInput}
+            aria-label={editLabel}
           />
         </div>
       ) : (
         <div
-          className={`${styles.text} ${checked ? styles.checkedText : ""}`}
-          onClick={handleStartEdit}
+          className={pillClassName}
+          onClick={handleToggleSelection}
+          title={selected ? deselectLabel : selectLabel}
         >
+          {selected && (
+            <>
+              <button
+                type="button"
+                className={styles.editBtn}
+                onClick={handleStartEdit}
+                onPointerDown={handleActionPointerDown}
+                onMouseDown={(e) => e.stopPropagation()}
+                title={editLabel}
+                aria-label={`${editLabel}: ${text}`}
+              >
+                <FiEdit2 aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className={styles.deleteBtn}
+                onClick={handleDelete}
+                onPointerDown={handleActionPointerDown}
+                onMouseDown={(e) => e.stopPropagation()}
+                title={deleteLabel}
+                aria-label={`${deleteLabel}: ${text}`}
+              >
+                <FiTrash2 aria-hidden="true" />
+              </button>
+            </>
+          )}
           <p>{text}</p>
         </div>
       )}
 
-      <div className={styles.checkbox} onClick={toggleChecked} id={id}>
+      <button
+        type="button"
+        className={styles.checkbox}
+        onClick={() => toggleChecked(id)}
+        aria-pressed={checked}
+        aria-label={text}
+      >
         {checked ? <CheckButton /> : <NoCheckButton />}
-      </div>
+      </button>
+
+      <span
+        className={styles.dragHandle}
+        data-drag-handle="true"
+        title={dragLabel}
+        role="button"
+        tabIndex={0}
+        aria-label={reorderLabel}
+        onKeyDown={handleHandleKeyDown}
+      >
+        <FiMenu aria-hidden="true" />
+      </span>
     </div>
   );
 }
+
+ListItem.propTypes = {
+  text: PropTypes.string.isRequired,
+  id: PropTypes.string.isRequired,
+  checked: PropTypes.bool,
+  toggleChecked: PropTypes.func.isRequired,
+  onSaveItemName: PropTypes.func.isRequired,
+  onDeleteItem: PropTypes.func.isRequired,
+  onMoveByKeyboard: PropTypes.func,
+  selected: PropTypes.bool,
+  onToggleSelect: PropTypes.func,
+  dragLabel: PropTypes.string,
+  reorderLabel: PropTypes.string,
+  editLabel: PropTypes.string,
+  deleteLabel: PropTypes.string,
+  selectLabel: PropTypes.string,
+  deselectLabel: PropTypes.string,
+};
 
 export default ListItem;

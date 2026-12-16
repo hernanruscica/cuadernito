@@ -1,398 +1,274 @@
-import React, { createContext, useState, useEffect } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
+import { useLiveQuery } from 'dexie-react-hooks';
 import categoriesColors from '../categoriesColors.json';
 import defaultThemes from '../themes.json';
 import translationsSrc from '../translations.json';
+import {
+  BACKUP_META_KEY,
+  addItemToList,
+  addListCategory,
+  addUserTemplate,
+  createList,
+  db,
+  deleteCheckedItems,
+  deleteItemFromList,
+  deleteItemsFromList,
+  deleteList,
+  deleteListCategory,
+  deleteUserTemplate,
+  duplicateUserTemplate,
+  editItemFromList,
+  editList,
+  editListCategory,
+  exportDatabase,
+  importDatabase,
+  initDatabase,
+  markBackupExported,
+  moveCategory,
+  moveItem,
+  moveItems,
+  moveItemsFromCategory,
+  restoreUndo,
+  saveUserSettings,
+  setAllItemsChecked,
+  updateUserTemplate,
+} from '../db/database';
 
-const initialState = {
-  lists: [],
-  items: [],
-  categoriesColors: categoriesColors,
-  userSettings: {language: "es", themeId:0},
-  themes: defaultThemes,
-  userTemplates: []
+const DataContext = createContext(null);
+
+const formatDate = (isoDate, language = 'es') => {
+  if (!isoDate) return '';
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return '';
+  const locale = language === 'en' ? 'en-GB' : 'es-ES';
+  return new Intl.DateTimeFormat(locale, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
 };
 
-const DataContext = createContext(initialState);
+const EMPTY_SETTINGS = { language: 'es', themeId: 0 };
 
-const DataProvider = ({ children }) => {
-  const [data, setData] = useState(initialState);
-  const localStorageDataName = 'cuadernito-data04';
-  const [isDataLoaded, setIsDataLoaded] = useState(false);
-  const [translations, setTranslations] = useState(translationsSrc);
-  const [locale, setLocale] = useState(initialState.userSettings.language);
-  const [currentTrans, setCurrentTrans] = useState({});
+const DataProviderInner = ({ children }) => {
   const [toasts, setToasts] = useState([]);
-  const addToast = (message) => setToasts((prev) => [...prev, message]);
-  const removeToast = (closedToast) => setToasts((prev) => prev.filter((t) => t !== closedToast));
+  const toastIdRef = useRef(0);
 
-  const migratePositions = (lists) => {
-    let migrated = false;
-    for (const list of lists) {
-      const itemsByCategory = {};
-      for (const item of list.items) {
-        if (item.position === undefined) {
-          migrated = true;
-          const catId = item.categoryId ?? 0;
-          if (!itemsByCategory[catId]) itemsByCategory[catId] = [];
-          itemsByCategory[catId].push(item);
+  const addToast = useCallback((input, options = {}) => {
+    const toastId = `toast-${Date.now()}-${toastIdRef.current += 1}`;
+    const isString = typeof input === 'string';
+    const toast = isString
+      ? {
+          id: toastId,
+          message: input,
+          duration: options.duration ?? 2000,
+          actionLabel: options.actionLabel ?? null,
+          onAction: options.onAction ?? null,
+          dismissible: options.dismissible ?? false,
         }
-      }
-      if (migrated) {
-        for (const catId in itemsByCategory) {
-          itemsByCategory[catId]
-            .sort((a, b) => b.id - a.id)
-            .forEach((item, index) => { item.position = index; });
-        }
-      }
-    }
-    return migrated;
-  };
-
-  const migrateListCategories = (lists) => {
-    return lists.map(list => {
-      if (!list.categories || !list.templateId) {
-        return {
-          ...list,
-          templateId: list.templateId ?? null,
-          categories: list.categories || [
-            { id: 0, name: 'Sin categoría', nameEn: 'No category', colorId: '0' }
-          ]
+      : {
+          id: input?.id || toastId,
+          message: input?.message ?? '',
+          duration: input?.duration ?? (input?.actionLabel ? 6000 : 2000),
+          actionLabel: input?.actionLabel ?? null,
+          onAction: input?.onAction ?? null,
+          dismissible: input?.dismissible ?? false,
         };
-      }
-      return list;
-    });
-  };
+    setToasts((previous) => [...previous, toast]);
+    return toast.id;
+  }, []);
 
-  const reassignPositions = (items, categoryId) => {
-    const categoryItems = items
-      .filter(i => i.categoryId == categoryId)
-      .sort((a, b) => a.position - b.position);
-    categoryItems.forEach((item, index) => { item.position = index; });
-  };
+  const removeToast = useCallback((toastId) => {
+    setToasts((previous) => previous.filter((toast) => (typeof toast === 'object' ? toast.id !== toastId : toast !== toastId)));
+  }, []);
 
-  useEffect(() => {
-    setIsDataLoaded(false);
-    const storedData = localStorage.getItem(localStorageDataName);
+  const exportBackup = useCallback(async () => {
+    const backup = await exportDatabase();
+    await markBackupExported(backup.exportedAt);
+    return backup;
+  }, []);
 
-    if (storedData) {
-      try {
-        const parsedData = JSON.parse(storedData);
-        const needsMigration = migratePositions(parsedData.lists);
-        parsedData.lists = migrateListCategories(parsedData.lists);
-        if (needsMigration) {
-          localStorage.setItem(localStorageDataName, JSON.stringify(parsedData));
-        }
-        setData(parsedData);
-      } catch (error) {
-        console.error('Error parsing localStorage data:', error);
-      }
-    }
-    setCurrentTrans(translations[locale] || translations);
-    setIsDataLoaded(true);
-  }, [locale]);
-
-  /* STARTS CRUD SECTION: For each action, each function update the context value and save it to the local storage  */
-
-  const addList = (newList) => {
-    const updatedData = { ...data, lists: [...data.lists, newList] };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
-
-  const editList = (listId, updatedListData) => {
-    setData(prev => {
-      const updatedLists = prev.lists.map((list) =>
-        list.id == listId
-          ? { ...list, ...updatedListData }
-          : list
-      );
-      const updatedData = { ...prev, lists: updatedLists };
-      localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-      return updatedData;
-    });
-  };
-
-  const deleteListFromContext = (listId) => {
-    const updatedData = {
-      ...data,
-      lists: data.lists.filter(list => list.id != listId),
+  const snapshot = useLiveQuery(async () => {
+    const [lists, categories, items, templates, settingsRow, backupInfo] = await Promise.all([
+      db.lists.orderBy('position').toArray(),
+      db.categories.toArray(),
+      db.items.toArray(),
+      db.templates.toArray(),
+      db.settings.get('userSettings'),
+      db.meta.get(BACKUP_META_KEY),
+    ]);
+    return {
+      lists,
+      categories,
+      items,
+      templates,
+      settings: settingsRow || null,
+      backupInfo: backupInfo || null,
     };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
+  }, []);
 
-  const addItem = (newItem) => {
-    const updatedData = { ...data, items: [...data.items, newItem] };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
+  const isDataLoaded = snapshot !== undefined;
+  const userSettings = useMemo(() => {
+    const raw = snapshot?.settings || EMPTY_SETTINGS;
+    return {
+      language: raw.language === 'en' ? 'en' : 'es',
+      themeId: raw.themeId ?? EMPTY_SETTINGS.themeId,
+    };
+  }, [snapshot]);
 
-  const addItemToList = (listId, newItem) => {
-    const updatedLists = data.lists.map((list) =>
-      list.id === listId
-    ? { ...list, items: [...list.items, newItem] }
-    : list
+  const translations = useMemo(
+    () => translationsSrc[userSettings.language] || translationsSrc.es || translationsSrc,
+    [userSettings.language],
   );
-  const updatedData = { ...data, lists: updatedLists };
-  setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
-
-  const editItemFromList = (listId, itemId, editedItem) => {
-    let oldCategoryId = null;
-    const updatedLists = data.lists.map((list) => {
-      if (list.id == listId) {
-        return {
-          ...list,
-          items: list.items.map((item) => {
-            if (item.id == itemId) {
-              oldCategoryId = item.categoryId;
-              return { ...item, ...editedItem };
-            }
-            return item;
-          }),
-        };
-      }
-      return list;
-    });
-
-    if (oldCategoryId !== null && editedItem.categoryId !== undefined && oldCategoryId !== editedItem.categoryId) {
-      const list = updatedLists.find(l => l.id == listId);
-      if (list) {
-        reassignPositions(list.items, oldCategoryId);
-        reassignPositions(list.items, editedItem.categoryId);
-      }
-    }
-
-    const updatedData = { ...data, lists: updatedLists };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
-
-  const deleteItemFromList = (listId, itemId) => {
-    const updatedLists = data.lists.map((list) => {
-      if (list.id == listId) {
-        const filteredItems = list.items.filter((item) => item.id != itemId);
-        return { ...list, items: filteredItems };
-      }
-      return list;
-    });
-    const updatedData = { ...data, lists: updatedLists };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
-
-  const editUserSetting = (updatedSettings) => {
-    const updatedData = {
-      ...data,
-      userSettings: {
-        ...data.userSettings,
-        ...updatedSettings,
+  const addUndoToast = useCallback((message, undo) => {
+    if (!undo) return null;
+    return addToast({
+      message,
+      actionLabel: translations.undoAction,
+      duration: 6000,
+      onAction: async () => {
+        let restored = false;
+        try {
+          restored = await restoreUndo(undo);
+        } catch (error) {
+          console.error('No se pudo deshacer la acción:', error);
+        }
+        addToast({ message: restored ? translations.toastUndone : translations.toastUndoError });
       },
-    };
-    setLocale(updatedSettings.language);
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
-
-  const addUserTemplate = (template) => {
-    setData(prev => {
-      const updatedData = { ...prev, userTemplates: [...(prev.userTemplates || []), template] };
-      localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-      return updatedData;
     });
-  };
+  }, [addToast, translations]);
 
-  const updateUserTemplate = (templateId, updatedFields) => {
-    setData(prev => {
-      const updatedData = {
-        ...prev,
-        userTemplates: (prev.userTemplates || []).map(tpl =>
-          tpl.id === templateId ? { ...tpl, ...updatedFields } : tpl
-        ),
-      };
-      localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-      return updatedData;
-    });
-  };
-
-  const addListCategory = (listId, newCategory) => {
-    const updatedLists = data.lists.map(list => {
-      if (list.id != listId) return list;
-      return {
-        ...list,
-        categories: [...(list.categories || []), newCategory]
-      };
-    });
-    const updatedData = { ...data, lists: updatedLists };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
-
-  const editListCategory = (listId, categoryId, updatedFields) => {
-    const updatedLists = data.lists.map(list => {
-      if (list.id != listId) return list;
-      return {
-        ...list,
-        categories: (list.categories || []).map(cat =>
-          cat.id === categoryId ? { ...cat, ...updatedFields } : cat
-        )
-      };
-    });
-    const updatedData = { ...data, lists: updatedLists };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
-
-  const deleteListCategory = (listId, categoryId) => {
-    const updatedLists = data.lists.map(list => {
-      if (list.id != listId) return list;
-      const updatedItems = (list.items || []).map(item =>
-        item.categoryId == categoryId
-          ? { ...item, categoryId: 0 }
-          : item
-      );
-      reassignPositions(updatedItems, 0);
-      reassignPositions(updatedItems, categoryId);
-      return {
-        ...list,
-        items: updatedItems,
-        categories: (list.categories || []).filter(cat => cat.id !== categoryId)
-      };
-    });
-    const updatedData = { ...data, lists: updatedLists };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
-
-  /* DND FUNCTIONS: Reorder items and move items between categories */
-
-  const reorderItems = (listId, activeId, overId) => {
-    const updatedLists = data.lists.map((list) => {
-      if (list.id != listId || activeId == overId) return list;
-
-      const items = [...list.items];
-      const activeItem = items.find(i => i.id == activeId);
-      const overItem = items.find(i => i.id == overId);
-      if (!activeItem || !overItem) return list;
-      if (activeItem.categoryId != overItem.categoryId) return list;
-
-      const categoryId = activeItem.categoryId;
-      const sorted = items
-        .filter(i => i.categoryId == categoryId)
-        .sort((a, b) => a.position - b.position);
-
-      const oldIdx = sorted.findIndex(i => i.id == activeId);
-      const newIdx = sorted.findIndex(i => i.id == overId);
-
-      sorted.splice(oldIdx, 1);
-      sorted.splice(newIdx, 0, activeItem);
-      sorted.forEach((item, index) => { item.position = index; });
-
-      return { ...list, items };
-    });
-
-    const updatedData = { ...data, lists: updatedLists };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
-
-  const moveItemToCategory = (listId, activeId, newCategoryId, overId) => {
-    const updatedLists = data.lists.map((list) => {
-      if (list.id != listId) return list;
-
-      const items = [...list.items];
-      const activeItem = items.find(i => i.id == activeId);
-      if (!activeItem) return list;
-
-      activeItem.categoryId = newCategoryId;
-
-      reassignPositions(items, activeItem.categoryId);
-
-      const newCategoryItems = items
-        .filter(i => i.categoryId == newCategoryId)
-        .sort((a, b) => a.position - b.position);
-
-      const overIdx = overId
-        ? newCategoryItems.findIndex(i => i.id == overId)
-        : newCategoryItems.length;
-
-      const reordered = newCategoryItems.filter(i => i.id != activeId);
-      reordered.splice(overIdx, 0, activeItem);
-      reordered.forEach((item, index) => { item.position = index; });
-
-      return { ...list, items };
-    });
-
-    const updatedData = { ...data, lists: updatedLists };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
-
-  const moveItemsFromCategory = (listId, fromCategoryId, toCategoryId) => {
-    if (fromCategoryId === toCategoryId) return;
-
-    const updatedLists = data.lists.map((list) => {
-      if (list.id == listId) {
-        return {
-          ...list,
-          items: list.items.map((item) => {
-            if (item.categoryId == fromCategoryId) {
-              return { ...item, categoryId: toCategoryId };
-            }
-            return item;
-          }),
-        };
-      }
-      return list;
-    });
-
-    const list = updatedLists.find(l => l.id == listId);
-    if (list) {
-      reassignPositions(list.items, fromCategoryId);
-      reassignPositions(list.items, toCategoryId);
+  const lists = useMemo(() => {
+    if (!snapshot) return [];
+    const categoriesByList = new Map();
+    for (const category of snapshot.categories) {
+      if (!categoriesByList.has(category.listId)) categoriesByList.set(category.listId, []);
+      categoriesByList.get(category.listId).push(category);
+    }
+    const itemsByList = new Map();
+    for (const item of snapshot.items) {
+      if (!itemsByList.has(item.listId)) itemsByList.set(item.listId, []);
+      itemsByList.get(item.listId).push(item);
     }
 
-    const updatedData = { ...data, lists: updatedLists };
-    setData(updatedData);
-    localStorage.setItem(localStorageDataName, JSON.stringify(updatedData));
-  };
+    return snapshot.lists.map((list) => {
+      const categories = [...(categoriesByList.get(list.id) || [])]
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      const items = [...(itemsByList.get(list.id) || [])]
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      return {
+        ...list,
+        createdDate: formatDate(list.createdAt, userSettings.language),
+        categories,
+        items,
+      };
+    });
+  }, [snapshot, userSettings.language]);
 
-  /* ENDS CRUD SECTION */
+  const userTemplates = useMemo(() => {
+    if (!snapshot) return [];
+    return [...snapshot.templates].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  }, [snapshot]);
+
+  const value = {
+    lists,
+    items: [],
+    categoriesColors,
+    isDataLoaded,
+    translations,
+    toasts,
+    addToast,
+    addUndoToast,
+    removeToast,
+    userSettings,
+    themes: defaultThemes,
+    userTemplates,
+    lastBackupAt: snapshot?.backupInfo?.lastBackupAt || null,
+    // Lists
+    addList: createList,
+    editList,
+    deleteListFromContext: deleteList,
+    // Items
+    addItemToList,
+    editItemFromList,
+    deleteItemFromList,
+    deleteItemsFromList,
+    deleteCheckedItems,
+    setAllItemsChecked,
+    moveItem,
+    moveItems,
+    moveItemsFromCategory,
+    // Categories
+    addListCategory,
+    editListCategory,
+    deleteListCategory,
+    moveCategory,
+    // Templates
+    addUserTemplate,
+    updateUserTemplate,
+    deleteUserTemplate,
+    duplicateUserTemplate,
+    // Undo
+    restoreUndo,
+    // Settings & backup
+    editUserSetting: saveUserSettings,
+    exportBackup,
+    importBackup: importDatabase,
+  };
 
   return (
-    <DataContext.Provider value={{
-      lists: data.lists.sort((a,b)=> {return b.id - a.id}),
-      items: data.items,
-      categoriesColors: data.categoriesColors,
-      isDataLoaded: isDataLoaded,
-      translations: currentTrans,
-      toasts,
-      addToast,
-      removeToast,
-      userSettings: data.userSettings,
-      themes: data.themes,
-      addList,
-      editList,
-      addItem,
-      addItemToList,
-      editItemFromList,
-      deleteItemFromList,
-      deleteListFromContext,
-      editUserSetting,
-      reorderItems,
-      moveItemToCategory,
-      moveItemsFromCategory,
-      addListCategory,
-      editListCategory,
-      deleteListCategory,
-      userTemplates: data.userTemplates || [],
-      addUserTemplate,
-      updateUserTemplate,
-    }}>
+    <DataContext.Provider value={value}>
       {children}
     </DataContext.Provider>
   );
+};
+
+const DataProvider = ({ children }) => {
+  const [ready, setReady] = useState(false);
+  const [initError, setInitError] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    initDatabase()
+      .catch((error) => {
+        console.error('No se pudo inicializar la base de datos local:', error);
+        if (!cancelled) setInitError(error);
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  if (!ready) {
+    return (
+      <div style={{ padding: '40px 16px', textAlign: 'center', fontFamily: 'sans-serif' }}>
+        {translationsSrc.es.loadingApp}
+      </div>
+    );
+  }
+
+  if (initError) {
+    return (
+      <div style={{ padding: '40px 16px', textAlign: 'center', fontFamily: 'sans-serif' }}>
+        {translationsSrc.es.loadingAppError}
+      </div>
+    );
+  }
+
+  return <DataProviderInner>{children}</DataProviderInner>;
+};
+
+DataProviderInner.propTypes = {
+  children: PropTypes.node,
+};
+
+DataProvider.propTypes = {
+  children: PropTypes.node,
 };
 
 export { DataContext, DataProvider };

@@ -1,15 +1,17 @@
-import React, { forwardRef } from "react";
+import { forwardRef } from "react";
+import PropTypes from "prop-types";
 import styles from "./RowButtonInput.module.css";
 
-const RowButtonInput = forwardRef(({ placeholder = "", children, button, textValue='', setTextValue, handleAction, onFocus, onKeyDown, onBlur }, ref) => {
-
-
+const RowButtonInput = forwardRef(function RowButtonInput(
+  { placeholder = "", children, button, textValue = '', handleAction, onFocus, onKeyDown, onBlur },
+  ref,
+) {
   return (
     <div className={styles.RowButtonInputContainer}>
       <div className={styles.RowButtonInputItem}>
         <input
           type="text"
-          maxLength="24"          
+          maxLength="24"
           placeholder={placeholder}
           value={textValue}
           className={styles.RowButtonInputInput}
@@ -17,7 +19,8 @@ const RowButtonInput = forwardRef(({ placeholder = "", children, button, textVal
           onFocus={onFocus}
           onKeyDown={onKeyDown}
           onBlur={onBlur}
-          ref={ref} 
+          ref={ref}
+          aria-label={placeholder}
         />
         {button}
       </div>
@@ -25,5 +28,16 @@ const RowButtonInput = forwardRef(({ placeholder = "", children, button, textVal
     </div>
   );
 });
+
+RowButtonInput.propTypes = {
+  placeholder: PropTypes.string,
+  children: PropTypes.node,
+  button: PropTypes.node,
+  textValue: PropTypes.string,
+  handleAction: PropTypes.func,
+  onFocus: PropTypes.func,
+  onKeyDown: PropTypes.func,
+  onBlur: PropTypes.func,
+};
 
 export default RowButtonInput;

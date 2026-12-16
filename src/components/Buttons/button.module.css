@@ -1,8 +1,15 @@
 .button {  
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
   border: none;
   padding: 4px 8px;
   background-color: transparent;
+  color: var(--textNormalColor);
   cursor: pointer;
+  border-radius: 8px;
   transition: var(--rowIconTransition);
 }
 

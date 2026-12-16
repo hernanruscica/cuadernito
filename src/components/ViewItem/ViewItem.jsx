@@ -122,7 +122,7 @@ function ModalViewItem() {
       </RowButtonInput >
 
       <RowButtonInput 
-        placeholder="Edit item note"
+        placeholder={translations.editNotePlaceholder}
         textValue={inputValueNote} 
         setTextValue={setInputValueNote}
         button={<EditButton onClick={() => {inputValueNoteRef.current.focus(); inputValueNoteRef.current.select()}}/>} 

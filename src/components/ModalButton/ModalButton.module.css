@@ -5,7 +5,9 @@
     justify-content: center;    
     background-color: var(--bodyBackgroundColor);
     color: var(--textNormalColor);
-    padding:  8px;    
+    padding:  10px 12px;    
+    min-height: 44px;
+    cursor: pointer;
     width: fit-content;
     min-width: 160px;
     text-decoration: none;

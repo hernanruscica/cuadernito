@@ -1,14 +1,12 @@
-import React from "react";
+import { forwardRef } from "react";
 import styles from "./NotebookSheet.module.css";
 
-
-function NotebookSheet({ children }) {
+const NotebookSheet = forwardRef(function NotebookSheet({ children }, ref) {
   return (
-    <div className={styles.mainScreenContainer}>      
-      
+    <div ref={ref} className={styles.mainScreenContainer}>
       <div className={styles.listSection}>{children}</div>
     </div>
   );
-}
+});
 
 export default NotebookSheet;

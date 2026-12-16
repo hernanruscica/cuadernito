@@ -1,0 +1,53 @@
+.pwa-update-banner {
+  position: fixed;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  width: min(375px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: solid 2px var(--textNormalColor);
+  background: var(--notebookBackColor);
+  color: var(--textNormalColor);
+  box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.25);
+  font-family: var(--appInfoFontFamily);
+}
+
+.pwa-update-message {
+  font-size: 0.95em;
+  font-weight: 600;
+}
+
+.pwa-update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pwa-update-reload,
+.pwa-update-later {
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--textNormalColor);
+  font-family: var(--appInfoFontFamily);
+  font-size: 0.8em;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.pwa-update-reload {
+  background: var(--notebookAccentColor);
+  color: #ffffff;
+  border-color: var(--notebookAccentColor);
+}
+
+.pwa-update-later {
+  background: var(--rowNormalColor);
+  color: var(--textNormalColor);
+}

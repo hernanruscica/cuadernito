@@ -22,6 +22,7 @@
     /* border-left: 1px solid rgba(0, 0, 0, 0.3); */
     border-right: 3px solid var(--rowSecondaryColor);
     z-index: 2; /* Asegura que la línea vertical esté por encima del anillado */
+    pointer-events: none;
 }
 
 /* Nuevo pseudo-elemento para el anillado */
@@ -32,10 +33,11 @@
   left: 0;
   width: 30px;
   height: 100%;
-  background-image: url('https://cuadernito.onrender.com/images/anillado03.png');
+  background-image: url('/images/anillado03.png');
   background-repeat: repeat-y;
   background-position: left center;
   z-index: 3; /* Asegura que el anillado aparezca por debajo de la linea vertical pero por encima del resto del contenido*/
+  pointer-events: none;
 }
 
 

@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect, useRef, useMemo } from "react";
+import { useContext, useState, useEffect, useRef, useMemo, useCallback } from "react";
 import NotebookSheet from "../NotebookSheet/NotebookSheet";
 import ListItem from "./ListItem/ListItem";
 import RowButtonInput from "../RowButtonInput/RowButtonInput";
@@ -10,95 +10,432 @@ import { useParams, useNavigate } from "react-router-dom";
 import { DataContext } from "../../context/DataContext";
 
 import AddItemButton from "../AddItemButton/AddItemButton";
-import { FiSave, FiRefreshCw } from 'react-icons/fi';
+import { FiSave, FiRefreshCw, FiMove, FiTrash2, FiX } from 'react-icons/fi';
 import SaveTemplateModal from "../SaveTemplateModal/SaveTemplateModal";
 
 import { ModalChangeCategory } from "../MyModals/ModalChangeCategory";
+import { ModalMoveItemsToCategory } from "../MyModals/ModalMoveItemsToCategory";
 import { ModalConfirm } from "../MyModals/ModalConfirm";
 import CategoryTag from "../CategoryTag/CategoryTag";
 import { RowNormal } from "../RowNormal/RowNormal";
+import { hasTemplateCategoryChanges, snapshotCategories } from "../../db/database";
 
-import {
-  DndContext,
-  DragOverlay,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  pointerWithin,
-} from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import TrashDropZone from "../TrashDropZone/TrashDropZone";
-import CategoryDropZone from "../CategoryDropZone/CategoryDropZone";
+import Sortable from "sortablejs";
+import "./sortable.css";
 import styles from "./ViewList.module.css";
 
+const SORTABLE_GROUP = 'cuadernito-items';
+
 function ViewList() {
-  const { lists, isDataLoaded, editList, addItemToList, editItemFromList, deleteListFromContext, deleteItemFromList, translations, categoriesColors, reorderItems, moveItemToCategory, moveItemsFromCategory, addToast, userSettings, userTemplates, updateUserTemplate } = useContext(DataContext);
+  const {
+    lists,
+    editList,
+    addItemToList,
+    editItemFromList,
+    deleteListFromContext,
+    deleteItemFromList,
+    deleteItemsFromList,
+    translations,
+    categoriesColors,
+    moveItem,
+    moveItems,
+    moveItemsFromCategory,
+    moveCategory,
+    addToast,
+    addUndoToast,
+    userSettings,
+    userTemplates,
+    updateUserTemplate,
+  } = useContext(DataContext);
   const { listId } = useParams();
 
   const navigate = useNavigate();
-  const [currentList, setCurrentList] = useState(null);
-  const [inputValueListName, setInputValueListName] = useState('');
+  const sheetRef = useRef(null);
   const inputEditListRef = useRef(null);
+  const sortableInstancesRef = useRef([]);
+  const categoryDragActiveRef = useRef(false);
+
+  const [inputValueListName, setInputValueListName] = useState('');
   const [showModalDelete, setShowModalDelete] = useState(false);
 
   const [inputValue, setInputValue] = useState("");
-  const [groupCategoryModal, setGroupCategoryModal] = useState(null);
-
-  const [activeId, setActiveId] = useState(null);
-  const [activeItem, setActiveItem] = useState(null);
-  const [deleteCandidateId, setDeleteCandidateId] = useState(null);
-  const [categoryDropItem, setCategoryDropItem] = useState(null);
+  const [groupCategoryId, setGroupCategoryId] = useState(null);
   const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false);
+  const [showMoveModal, setShowMoveModal] = useState(false);
+  const [hideChecked, setHideChecked] = useState(false);
+  const [selectedItemIds, setSelectedItemIds] = useState(() => new Set());
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: { distance: 5 },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 200, tolerance: 5 },
-    })
+  const currentList = useMemo(
+    () => lists.find((list) => String(list.id) === String(listId)) || null,
+    [lists, listId],
   );
+
+  const categories = useMemo(() => currentList?.categories || [], [currentList]);
+  const items = useMemo(() => currentList?.items || [], [currentList]);
+
+  const catName = useCallback((cat) => {
+    const lang = userSettings.language || 'es';
+    return lang === 'en' ? (cat.nameEn || cat.name) : cat.name;
+  }, [userSettings.language]);
+
+  const categoriesSnapshot = useMemo(() => snapshotCategories(categories), [categories]);
+  const hasCategoryChanges = useMemo(() => {
+    if (!currentList) return false;
+    return hasTemplateCategoryChanges(categories, currentList.originalCategories || []);
+  }, [categories, currentList]);
+
+  // Keep the editable list name in sync with the database value without clobbering typing
+  const currentListId = currentList?.id;
+  const currentListName = currentList?.name;
+  useEffect(() => {
+    if (currentListId) {
+      setInputValueListName(currentListName || '');
+    }
+  }, [currentListId, currentListName]);
+
+  useEffect(() => {
+    setGroupCategoryId(null);
+    setShowMoveModal(false);
+    setHideChecked(false);
+    setSelectedItemIds((previous) => (previous.size > 0 ? new Set() : previous));
+  }, [listId]);
+
+  const itemsByCategory = useMemo(() => {
+    const map = new Map();
+    for (const item of items) {
+      if (!map.has(item.categoryId)) map.set(item.categoryId, []);
+      map.get(item.categoryId).push(item);
+    }
+    for (const categoryItems of map.values()) {
+      categoryItems.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    }
+    return map;
+  }, [items]);
+
+  const checkedCount = useMemo(() => items.filter((item) => item.checked).length, [items]);
+
+  const visibleItemsByCategory = useMemo(() => {
+    const map = new Map();
+    for (const [categoryId, categoryItems] of itemsByCategory.entries()) {
+      const visible = hideChecked ? categoryItems.filter((item) => !item.checked) : categoryItems;
+      if (visible.length > 0) map.set(categoryId, visible);
+    }
+    return map;
+  }, [itemsByCategory, hideChecked]);
+
+  const visibleItems = useMemo(() => {
+    const list = [];
+    for (const category of categories) {
+      const categoryItems = visibleItemsByCategory.get(category.id);
+      if (categoryItems) list.push(...categoryItems);
+    }
+    return list;
+  }, [categories, visibleItemsByCategory]);
+
+  useEffect(() => {
+    if (hideChecked && checkedCount === 0) setHideChecked(false);
+  }, [hideChecked, checkedCount]);
+
+  useEffect(() => {
+    setSelectedItemIds((previous) => {
+      if (previous.size === 0) return previous;
+      const validIds = new Set(visibleItems.map((item) => item.id));
+      const next = new Set();
+      let changed = false;
+      previous.forEach((id) => {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      });
+      return changed ? next : previous;
+    });
+  }, [visibleItems]);
+
+  useEffect(() => {
+    const active = selectedItemIds.size > 0;
+    document.body.classList.toggle('cuadernito-has-selection', active);
+    return () => document.body.classList.remove('cuadernito-has-selection');
+  }, [selectedItemIds.size]);
+
+  // Categories without visible items are hidden (including the default one).
+  const displayedCategories = useMemo(
+    () => categories.filter((category) => (visibleItemsByCategory.get(category.id) || []).length > 0),
+    [categories, visibleItemsByCategory],
+  );
+
+  const displayedKey = displayedCategories.map((category) => category.id).join('|');
+
+  const latestRef = useRef({});
+  latestRef.current = {
+    listId,
+    translations,
+    moveItem,
+    moveItems,
+    moveCategory,
+    addToast,
+    addUndoToast,
+    selectedItemIds,
+    displayedCategories,
+    itemsByCategory,
+    hideChecked,
+  };
+
+  // SortableJS instances (one per rendered category container)
+  useEffect(() => {
+    const root = sheetRef.current;
+    if (!root) return undefined;
+
+    const containers = root.querySelectorAll('[data-category-id]');
+    const instances = [];
+
+    const revertDomMove = (item, from, oldIndex) => {
+      // Restore the DOM to its pre-drag state so React stays the single source of truth.
+      if (item.parentNode) item.parentNode.removeChild(item);
+      const referenceNode = from.children[oldIndex] || null;
+      from.insertBefore(item, referenceNode);
+    };
+
+    const handleEnd = (evt) => {
+      document.body.classList.remove('cuadernito-is-dragging');
+      const { item, from, to, oldIndex, newIndex } = evt;
+      if (!item || !from || !to) return;
+
+      if (from === to && oldIndex === newIndex) return;
+
+      revertDomMove(item, from, oldIndex);
+
+      const itemId = item.dataset?.itemId;
+      const toCategoryId = to.dataset?.categoryId;
+      if (!itemId || !toCategoryId) return;
+
+      const {
+        listId: currentListId,
+        moveItem: moveItemAction,
+        moveItems: moveItemsAction,
+        addToast: notify,
+        addUndoToast: notifyUndo,
+        translations: t,
+        selectedItemIds: selected,
+        displayedCategories: visibleCategories,
+        itemsByCategory: categoryItems,
+        hideChecked: hideCheckedActive,
+      } = latestRef.current;
+
+      const draggedIsSelected = !!selected && selected.has(itemId);
+
+      if (draggedIsSelected && selected.size > 1) {
+        // Move every selected item to the target category, preserving their current visual order.
+        const orderedSelectedIds = [];
+        visibleCategories.forEach((category) => {
+          (categoryItems.get(category.id) || []).forEach((entry) => {
+            if (selected.has(entry.id)) orderedSelectedIds.push(entry.id);
+          });
+        });
+
+        Promise.resolve(moveItemsAction(currentListId, orderedSelectedIds, toCategoryId))
+          .then((result) => {
+            if (result?.moved) {
+              notifyUndo(t.toastCategoryChanged, result.undo);
+            }
+            setSelectedItemIds(new Set());
+          })
+          .catch((error) => {
+            console.error('No se pudieron mover los items:', error);
+            notify(t.toastMoveError);
+          });
+        return;
+      }
+
+      let actualIndex = newIndex;
+      if (hideCheckedActive) {
+        const targetItems = [...(categoryItems.get(toCategoryId) || [])];
+        const targetWithoutDragged = from === to
+          ? targetItems.filter((entry) => entry.id !== itemId)
+          : targetItems;
+        const targetVisible = targetWithoutDragged.filter((entry) => !entry.checked);
+        if (targetVisible.length === 0) {
+          actualIndex = 0;
+        } else if (newIndex >= targetVisible.length) {
+          const lastVisible = targetVisible[targetVisible.length - 1];
+          actualIndex = targetWithoutDragged.findIndex((entry) => entry.id === lastVisible.id) + 1;
+        } else {
+          const nextVisible = targetVisible[newIndex];
+          actualIndex = targetWithoutDragged.findIndex((entry) => entry.id === nextVisible.id);
+        }
+      }
+
+      Promise.resolve(moveItemAction(currentListId, itemId, toCategoryId, actualIndex))
+        .then((result) => {
+          if (result?.undo) {
+            const message = result.moved
+              ? t.toastCategoryChanged
+              : t.toastItemMoved.replace('{name}', item.textContent?.trim() || '');
+            notifyUndo(message, result.undo);
+          }
+          if (draggedIsSelected) {
+            setSelectedItemIds(new Set());
+          }
+        })
+        .catch((error) => {
+          console.error('No se pudo mover el item:', error);
+          notify(t.toastMoveError);
+        });
+    };
+
+    const finishCategoryDrag = () => {
+      setTimeout(() => {
+        categoryDragActiveRef.current = false;
+      }, 80);
+    };
+
+    const handleCategoryEnd = (evt) => {
+      document.body.classList.remove('cuadernito-is-dragging');
+      const { item, from } = evt;
+      if (!item || !from) {
+        finishCategoryDrag();
+        return;
+      }
+      if (evt.oldIndex === evt.newIndex) {
+        finishCategoryDrag();
+        return;
+      }
+
+      revertDomMove(item, from, evt.oldIndex);
+
+      const categoryId = item.dataset?.categoryGroupId;
+      if (!categoryId) {
+        finishCategoryDrag();
+        return;
+      }
+
+      const {
+        listId: currentListId,
+        moveCategory: moveCategoryAction,
+        addToast: notify,
+        translations: t,
+        displayedCategories: visibleCategories,
+      } = latestRef.current;
+
+      const visibleIds = visibleCategories.map((category) => category.id);
+      const currentIndex = visibleIds.indexOf(categoryId);
+      if (currentIndex === -1) {
+        finishCategoryDrag();
+        return;
+      }
+      const reordered = [...visibleIds];
+      reordered.splice(currentIndex, 1);
+      const targetIndex = Math.max(0, Math.min(evt.newIndex, reordered.length));
+      reordered.splice(targetIndex, 0, categoryId);
+      const movedIndex = reordered.indexOf(categoryId);
+      const beforeCategoryId = reordered[movedIndex + 1] || null;
+      const afterCategoryId = movedIndex > 0 ? reordered[movedIndex - 1] : null;
+
+      Promise.resolve(moveCategoryAction(currentListId, categoryId, { beforeCategoryId, afterCategoryId }))
+        .catch((error) => {
+          console.error('No se pudo mover la categoría:', error);
+          notify(t.toastMoveError);
+        })
+        .finally(finishCategoryDrag);
+    };
+
+    containers.forEach((container) => {
+      instances.push(Sortable.create(container, {
+        group: { name: SORTABLE_GROUP, pull: true, put: true },
+        handle: '[data-drag-handle]',
+        draggable: '[data-item-id]',
+        filter: 'input, textarea, select, option, button, a',
+        preventOnFilter: false,
+        animation: 180,
+        ghostClass: 'cuadernito-sortable-ghost',
+        chosenClass: 'cuadernito-sortable-chosen',
+        dragClass: 'cuadernito-sortable-drag',
+        fallbackClass: 'cuadernito-sortable-fallback',
+        fallbackOnBody: true,
+        forceFallback: true,
+        fallbackTolerance: 4,
+        delayOnTouchOnly: true,
+        delay: 180,
+        touchStartThreshold: 5,
+        scroll: true,
+        scrollSensitivity: 80,
+        scrollSpeed: 14,
+        bubbleScroll: true,
+        swapThreshold: 0.65,
+        emptyInsertThreshold: 12,
+        onStart: () => {
+          document.body.classList.add('cuadernito-is-dragging');
+        },
+        onEnd: handleEnd,
+      }));
+    });
+
+    const categoriesContainer = root.querySelector('[data-categories-container]');
+    if (categoriesContainer) {
+      instances.push(Sortable.create(categoriesContainer, {
+        group: { name: 'cuadernito-categories', pull: false, put: false },
+        handle: '[data-category-drag-handle]',
+        draggable: '[data-category-group-id]',
+        filter: 'input, textarea, select, option, a',
+        preventOnFilter: false,
+        animation: 180,
+        ghostClass: 'cuadernito-sortable-ghost',
+        chosenClass: 'cuadernito-sortable-chosen',
+        dragClass: 'cuadernito-sortable-drag',
+        fallbackClass: 'cuadernito-sortable-fallback',
+        fallbackOnBody: true,
+        forceFallback: true,
+        fallbackTolerance: 4,
+        delayOnTouchOnly: true,
+        delay: 180,
+        touchStartThreshold: 5,
+        scroll: true,
+        scrollSensitivity: 80,
+        scrollSpeed: 14,
+        bubbleScroll: true,
+        swapThreshold: 0.65,
+        onStart: () => {
+          categoryDragActiveRef.current = true;
+          document.body.classList.add('cuadernito-is-dragging');
+        },
+        onEnd: handleCategoryEnd,
+      }));
+    }
+
+    sortableInstancesRef.current = instances;
+
+    return () => {
+      document.body.classList.remove('cuadernito-is-dragging');
+      instances.forEach((instance) => {
+        if (instance && typeof instance.destroy === 'function') instance.destroy();
+      });
+      sortableInstancesRef.current = [];
+    };
+  }, [displayedKey, listId]);
 
   const handleInputChange = (e) => {
     setInputValue(e.target.value);
   };
 
-  const catName = (cat) => {
-    const lang = userSettings.language || 'es';
-    return lang === 'en' ? (cat.nameEn || cat.name) : cat.name;
-  };
-
-  const handleAddItem = () => {
+  const handleAddItem = async () => {
     if (inputValue.trim() === "") {
       addToast(translations.emptyItemConfirmMsg);
       return;
     }
-    const listId = currentList.id;
-    const uncategorizedItems = currentList.items.filter(i => i.categoryId == 0);
-    const maxPosition = uncategorizedItems.length > 0
-      ? Math.max(...uncategorizedItems.map(i => i.position ?? 0))
-      : -1;
-    const newItem = {
-      id: Date.now(),
-      name: inputValue,
-      categoryId: 0,
-      position: maxPosition + 1,
-      note: translations.placeholderNote,
-      checked: false,
-      photo: '',
-    };
-    addItemToList(listId, newItem);
+    const name = inputValue.trim();
     setInputValue("");
-    addToast(translations.toastNewItem);
+    try {
+      await addItemToList(currentList.id, { name, note: translations.placeholderNote });
+      addToast(translations.toastNewItem);
+    } catch (error) {
+      console.error('No se pudo agregar el item:', error);
+      setInputValue(name);
+    }
   };
 
-  const handlerToggleChecked = (e) => {
-    const parentDiv = e.currentTarget;
-    const itemId = parentDiv.id;
-    const wasChecked = currentList.items.find(item => item.id == itemId).checked;
-    editItemFromList(listId, itemId, { checked: !wasChecked });
-    addToast(wasChecked ? translations.toastItemUnchecked : translations.toastItemChecked);
+  const handlerToggleChecked = (itemId) => {
+    const item = currentList.items.find(i => String(i.id) === String(itemId));
+    if (!item) return;
+    editItemFromList(listId, itemId, { checked: !item.checked });
+    addToast(item.checked ? translations.toastItemUnchecked : translations.toastItemChecked);
   };
 
   const handleDeleteList = (e) => {
@@ -106,23 +443,34 @@ function ViewList() {
     setShowModalDelete(!showModalDelete);
   };
 
-  const deleteList = () => {
-    deleteListFromContext(listId);
-    addToast(translations.toastListDeleted);
-    navigate('/lists', { replace: true });
+  const deleteList = async () => {
+    try {
+      const result = await deleteListFromContext(listId);
+      navigate('/lists', { replace: true });
+      if (result?.undo) {
+        addUndoToast(translations.toastListDeleted, result.undo);
+      } else {
+        addToast(translations.toastListDeleted);
+      }
+    } catch (error) {
+      console.error('No se pudo eliminar la lista:', error);
+    }
   };
 
-  const listNameRef = useRef('');
   const handleChangeListName = (e) => {
     setInputValueListName(e.target.value);
   };
 
-  const handleConfirmListName = () => {
-    if (inputValueListName !== '' && inputValueListName !== listNameRef.current) {
-      const updatedNameList = { ...currentList, name: inputValueListName };
-      editList(currentList.id, updatedNameList);
+  const handleConfirmListName = async () => {
+    if (!currentList) return;
+    const trimmed = inputValueListName.trim();
+    if (trimmed === '') {
+      setInputValueListName(currentList.name || '');
+      return;
+    }
+    if (trimmed !== currentList.name) {
+      await editList(currentList.id, { name: trimmed });
       addToast(translations.toastListEdited);
-      listNameRef.current = inputValueListName;
     }
   };
 
@@ -139,46 +487,189 @@ function ViewList() {
     }
   };
 
-  const handleDeleteItem = (itemId) => {
-    setDeleteCandidateId(itemId);
+  const handleDeleteItem = async (itemId) => {
+    try {
+      const result = await deleteItemFromList(listId, itemId);
+      setSelectedItemIds((previous) => {
+        if (!previous.has(itemId)) return previous;
+        const next = new Set(previous);
+        next.delete(itemId);
+        return next;
+      });
+      if (result?.undo) {
+        addUndoToast(translations.toastItemDeleted, result.undo);
+      } else {
+        addToast(translations.toastItemDeleted);
+      }
+    } catch (error) {
+      console.error('No se pudo eliminar el item:', error);
+    }
   };
 
-  const handleGroupCategoryClick = (category) => {
-    setGroupCategoryModal(category);
+  const handleToggleSelectItem = useCallback((itemId) => {
+    setSelectedItemIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(itemId)) next.delete(itemId);
+      else next.add(itemId);
+      return next;
+    });
+  }, []);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedItemIds(new Set());
+  }, []);
+
+  const handleSelectAll = useCallback(() => {
+    setSelectedItemIds(new Set(visibleItems.map((item) => item.id)));
+  }, [visibleItems]);
+
+  const allVisibleSelected = visibleItems.length > 0 && visibleItems.every((item) => selectedItemIds.has(item.id));
+
+  const getOrderedSelectedIds = useCallback(() => {
+    const ordered = [];
+    categories.forEach((category) => {
+      (itemsByCategory.get(category.id) || []).forEach((entry) => {
+        if (selectedItemIds.has(entry.id)) ordered.push(entry.id);
+      });
+    });
+    return ordered;
+  }, [categories, itemsByCategory, selectedItemIds]);
+
+  const handleOpenMoveModal = () => {
+    if (selectedItemIds.size > 0) setShowMoveModal(true);
+  };
+
+  const handleMoveSelectedToCategory = async (targetCategoryId) => {
+    const orderedIds = getOrderedSelectedIds();
+    setShowMoveModal(false);
+    if (orderedIds.length === 0) return;
+    try {
+      const result = await moveItems(listId, orderedIds, targetCategoryId);
+      setSelectedItemIds(new Set());
+      if (result?.moved) {
+        addUndoToast(translations.toastCategoryChanged, result.undo);
+      }
+    } catch (error) {
+      console.error('No se pudieron mover los items:', error);
+      addToast(translations.toastMoveError);
+    }
+  };
+
+  const handleMoveItemByKeyboard = useCallback((itemId, delta) => {
+    const item = items.find((entry) => entry.id === itemId);
+    if (!item) return;
+    const fullCategoryItems = itemsByCategory.get(item.categoryId) || [];
+    const visibleCategoryItems = hideChecked
+      ? fullCategoryItems.filter((entry) => !entry.checked)
+      : fullCategoryItems;
+    const visibleIndex = visibleCategoryItems.findIndex((entry) => entry.id === itemId);
+    const targetVisible = visibleCategoryItems[visibleIndex + delta];
+    if (visibleIndex === -1 || !targetVisible) return;
+
+    let targetIndex;
+    if (!hideChecked) {
+      targetIndex = visibleIndex + delta;
+    } else {
+      const fullWithoutItem = fullCategoryItems.filter((entry) => entry.id !== itemId);
+      const targetPosition = fullWithoutItem.findIndex((entry) => entry.id === targetVisible.id);
+      targetIndex = delta < 0 ? targetPosition : targetPosition + 1;
+    }
+
+    Promise.resolve(moveItem(listId, itemId, item.categoryId, targetIndex))
+      .then((result) => {
+        if (result?.undo) {
+          addUndoToast(translations.toastItemMoved.replace('{name}', item.name), result.undo);
+        }
+      })
+      .catch((error) => {
+        console.error('No se pudo mover el item con el teclado:', error);
+        addToast(translations.toastMoveError);
+      });
+  }, [items, itemsByCategory, hideChecked, listId, moveItem, addUndoToast, addToast, translations]);
+
+  const handleMoveCategoryByKeyboard = useCallback((event, categoryId) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const visibleIds = displayedCategories.map((category) => category.id);
+    const currentIndex = visibleIds.indexOf(categoryId);
+    if (currentIndex === -1) return;
+    const targetIndex = currentIndex + (event.key === 'ArrowUp' ? -1 : 1);
+    if (targetIndex < 0 || targetIndex >= visibleIds.length) return;
+
+    const reordered = [...visibleIds];
+    reordered.splice(currentIndex, 1);
+    reordered.splice(targetIndex, 0, categoryId);
+    const movedIndex = reordered.indexOf(categoryId);
+    const beforeCategoryId = reordered[movedIndex + 1] || null;
+    const afterCategoryId = movedIndex > 0 ? reordered[movedIndex - 1] : null;
+
+    Promise.resolve(moveCategory(listId, categoryId, { beforeCategoryId, afterCategoryId }))
+      .then((result) => {
+        if (result?.moved) addToast(translations.toastCategoryReordered);
+      })
+      .catch((error) => {
+        console.error('No se pudo mover la categoría con el teclado:', error);
+        addToast(translations.toastMoveError);
+      });
+  }, [displayedCategories, listId, moveCategory, addToast, translations]);
+
+  const handleDeleteSelected = async () => {
+    const ids = [...selectedItemIds];
+    if (ids.length === 0) return;
+    try {
+      const result = await deleteItemsFromList(listId, ids);
+      setSelectedItemIds(new Set());
+      if (result?.undo) {
+        addUndoToast(
+          translations.toastItemsDeleted.replace('{count}', String(result.count ?? ids.length)),
+          result.undo,
+        );
+      }
+    } catch (error) {
+      console.error('No se pudieron eliminar los items:', error);
+    }
+  };
+
+  const handleCategoryTagClick = (categoryId) => {
+    if (categoryDragActiveRef.current) return;
+    setGroupCategoryId(categoryId);
   };
 
   const handleOpenSaveAsNew = () => {
     setShowSaveTemplateModal(true);
   };
 
-  const handleSaveAsNewTemplate = (newTemplateId) => {
-    editList(currentList.id, {
+  const handleSaveAsNewTemplate = async (newTemplateId) => {
+    await editList(currentList.id, {
       templateId: newTemplateId,
-      _originalCategories: JSON.parse(JSON.stringify(currentList.categories))
+      originalCategories: categoriesSnapshot,
     });
   };
 
-  const handleUpdateTemplate = () => {
-    const template = userTemplates.find(t => t.id === currentList.templateId);
+  const handleUpdateTemplate = async () => {
+    const template = userTemplates.find(t => String(t.id) === String(currentList.templateId));
     if (!template) return;
-    updateUserTemplate(currentList.templateId, {
-      categories: currentList.categories.map(c => ({ ...c }))
-    });
-    editList(currentList.id, {
-      _originalCategories: JSON.parse(JSON.stringify(currentList.categories))
-    });
+    await updateUserTemplate(template.id, { categories: categoriesSnapshot });
+    await editList(currentList.id, { originalCategories: categoriesSnapshot });
     addToast(translations.toastTemplateUpdated);
   };
 
-  const handleGroupCategorySave = (selectedCategory) => {
-    if (!groupCategoryModal || !currentList) return;
-    const listCategories = currentList.categories || [];
-    const sourceId = listCategories.some(c => c.id === groupCategoryModal.id)
-      ? groupCategoryModal.id
-      : 0;
-    moveItemsFromCategory(listId, sourceId, selectedCategory.id);
-    addToast(translations.toastCategoryChanged);
-    setGroupCategoryModal(null);
+  const handleGroupCategorySave = async (selectedCategory) => {
+    if (!groupCategoryId || !selectedCategory || !currentList) return;
+    if (groupCategoryId !== selectedCategory.id) {
+      try {
+        const result = await moveItemsFromCategory(listId, groupCategoryId, selectedCategory.id);
+        if (result?.moved) {
+          addUndoToast(translations.toastCategoryChanged, result.undo);
+        }
+      } catch (error) {
+        console.error('No se pudieron mover los items de categoría:', error);
+        addToast(translations.toastMoveError);
+      }
+    }
+    setGroupCategoryId(null);
   };
 
   const handleCloseModalConfirm = (e) => {
@@ -186,106 +677,17 @@ function ViewList() {
     setShowModalDelete(false);
   };
 
-  const handleDragStart = (event) => {
-    const { active } = event;
-    setActiveId(active.id);
-    const item = currentList.items.find(i => i.id.toString() === active.id);
-    setActiveItem(item);
-  };
-
-  const handleDragEnd = (event) => {
-    const { active, over } = event;
-
-    if (over && over.id === 'trash-dropzone') {
-      setDeleteCandidateId(active.id);
-      setActiveId(null);
-      setActiveItem(null);
-      return;
-    }
-
-    if (over && over.id === 'category-dropzone') {
-      setCategoryDropItem(activeItem);
-      setActiveId(null);
-      setActiveItem(null);
-      return;
-    }
-
-    if (over && active.id !== over.id) {
-      const activeItemData = currentList.items.find(i => i.id.toString() === active.id);
-      const overItemData = currentList.items.find(i => i.id.toString() === over.id);
-
-      if (activeItemData && overItemData) {
-        if (activeItemData.categoryId === overItemData.categoryId) {
-          reorderItems(listId, active.id, over.id);
-        } else {
-          moveItemToCategory(listId, active.id, overItemData.categoryId, over.id);
-          addToast(translations.toastCategoryChanged);
-        }
-      }
-    }
-
-    setActiveId(null);
-    setActiveItem(null);
-  };
-
-  const handleDragCancel = () => {
-    setActiveId(null);
-    setActiveItem(null);
-    setDeleteCandidateId(null);
-  };
-
-  const handleConfirmDeleteFromTrash = () => {
-    if (deleteCandidateId) {
-      deleteItemFromList(listId, deleteCandidateId);
-      addToast(translations.toastItemDeleted);
-    }
-    setDeleteCandidateId(null);
-  };
-
-  const handleCancelDeleteFromTrash = () => {
-    setDeleteCandidateId(null);
-  };
-
-  useEffect(() => {
-    if (isDataLoaded) {
-      const foundList = lists.find((list) => list.id == listId);
-      if (!foundList) {
-        setCurrentList(null);
-        return;
-      }
-      const orderedItems = [...foundList.items].sort((a, b) => (a.position ?? a.id) - (b.position ?? b.id));
-      const listWithOrdenedItems = { ...foundList, items: orderedItems };
-      setCurrentList(listWithOrdenedItems);
-      setInputValueListName(foundList.name || "");
-      listNameRef.current = foundList?.name || '';
-
-      const isNewList = (foundList && isDataLoaded) ? (Date.now() - foundList.id) < 250 : false;
-      if (isNewList) {
-        addToast(translations.toastNewList);
-      }
-    }
-  }, [isDataLoaded, lists, listId]);
-
-  const groupedCategories = useMemo(() => {
-    if (!currentList?.items || !currentList?.categories) return [];
-    return currentList.categories.filter(cat =>
-      currentList.items.some(item => item.categoryId === cat.id)
-    );
-  }, [currentList]);
-
   if (!currentList) {
-    return <div>Cargando...</div>;
+    return <div>{translations.loadingLabel}</div>;
   }
 
+  const groupCategory = groupCategoryId
+    ? categories.find((category) => category.id === groupCategoryId) || null
+    : null;
+
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={pointerWithin}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={handleDragCancel}
-    >
-      <NotebookSheet>
+    <>
+      <NotebookSheet ref={sheetRef}>
         <ModalConfirm
           isOpen={showModalDelete}
           onClose={handleCloseModalConfirm}
@@ -296,36 +698,24 @@ function ViewList() {
           onClickNot={handleCloseModalConfirm}
           onClickYes={deleteList}
         />
-        <ModalConfirm
-          isOpen={!!deleteCandidateId}
-          onClose={handleCancelDeleteFromTrash}
-          itemName={currentList.items.find(i => i.id.toString() === deleteCandidateId)?.name || ''}
-          title={translations.deleteItemConfirmMsg}
-          yesText={translations.deleteItemYesText}
-          notText={translations.deleteItemNotText}
-          onClickNot={handleCancelDeleteFromTrash}
-          onClickYes={handleConfirmDeleteFromTrash}
-        />
-
         <ModalChangeCategory
-          isOpen={!!groupCategoryModal}
-          onClose={() => setGroupCategoryModal(null)}
+          isOpen={!!groupCategory}
+          onClose={() => setGroupCategoryId(null)}
           item={null}
           listId={listId}
-          itemCategory={groupCategoryModal}
+          itemCategory={groupCategory}
           setItemCategory={() => {}}
           onSave={handleGroupCategorySave}
-          listCategories={currentList?.categories || []}
+          listCategories={categories}
         />
 
-        <ModalChangeCategory
-          isOpen={!!categoryDropItem}
-          onClose={() => setCategoryDropItem(null)}
-          item={categoryDropItem}
+        <ModalMoveItemsToCategory
+          isOpen={showMoveModal}
+          onClose={() => setShowMoveModal(false)}
           listId={listId}
-          itemCategory={categoryDropItem ? (currentList?.categories || []).find(cat => cat.id === categoryDropItem.categoryId) : null}
-          setItemCategory={() => {}}
-          listCategories={currentList?.categories || []}
+          categories={categories}
+          selectedCount={selectedItemIds.size}
+          onMove={handleMoveSelectedToCategory}
         />
 
         <RowButtonInput
@@ -338,14 +728,38 @@ function ViewList() {
           onKeyDown={handleKeyDownListName}
           onBlur={handleConfirmListName}
         />
-        <RowLabel text={currentList?.createdDate} info={`${currentList?.items?.length} items`}>
-          <DeleteButton onClick={handleDeleteList} />
+        <RowLabel
+          text={currentList?.createdDate}
+          info={translations.itemsCountLabel.replace('{count}', String(currentList?.items?.length || 0))}
+        >
+          <DeleteButton onClick={handleDeleteList} ariaLabel={translations.rowButtonDeleteList} />
         </RowLabel>
+
+        {items.length > 0 && (
+          <div className={styles.checkedBar}>
+            <span className={styles.checkedCounter} aria-live="polite">
+              {translations.checkedCounterLabel
+                .replace('{done}', String(checkedCount))
+                .replace('{total}', String(items.length))}
+            </span>
+            <div className={styles.checkedActions}>
+              <button
+                type="button"
+                className={styles.checkedAction}
+                onClick={() => setHideChecked((previous) => !previous)}
+                aria-pressed={hideChecked}
+                disabled={checkedCount === 0}
+              >
+                {hideChecked ? translations.showChecked : translations.hideChecked}
+              </button>
+            </div>
+          </div>
+        )}
 
         <SaveTemplateModal
           isOpen={showSaveTemplateModal}
           onClose={() => setShowSaveTemplateModal(false)}
-          listCategories={currentList?.categories || []}
+          listCategories={categories}
           currentTemplateId={null}
           onSaveAsNew={handleSaveAsNewTemplate}
         />
@@ -357,55 +771,70 @@ function ViewList() {
           onAdd={handleAddItem}
         />
 
-        {currentList && currentList.items?.length > 0 ? (
-          groupedCategories.map(category => {
-            const itemsInCategory = currentList.items
-              .filter(item => item.categoryId === category.id)
-              .sort((a, b) => a.position - b.position);
-            if (itemsInCategory.length === 0) return null;
+        <div data-categories-container>
+          {displayedCategories.map(category => {
+            const itemsInCategory = visibleItemsByCategory.get(category.id) || [];
             return (
-              <div key={category.id}>
+              <div key={category.id} className={styles.categoryGroup} data-category-group-id={category.id}>
                 <RowNormal>
-                  <CategoryTag
-                    text={catName(category)}
-                    color={categoriesColors[category.colorId] || '#fff'}
-                    onClick={() => handleGroupCategoryClick(category)}
-                  />
+                  <div
+                    className={styles.categoryTagWrapper}
+                    data-category-drag-handle="true"
+                    title={translations.dragCategoryHint}
+                    tabIndex={0}
+                    role="group"
+                    aria-label={translations.reorderCategoryLabel.replace('{name}', catName(category))}
+                    onKeyDown={(event) => handleMoveCategoryByKeyboard(event, category.id)}
+                  >
+                    <CategoryTag
+                      text={catName(category)}
+                      color={categoriesColors[category.colorId] || '#fff'}
+                      onClick={() => handleCategoryTagClick(category.id)}
+                    />
+                  </div>
                 </RowNormal>
-                <SortableContext
-                  items={itemsInCategory.map(i => i.id.toString())}
-                  strategy={verticalListSortingStrategy}
-                >
-                    {itemsInCategory.map(item => (
-                      <ListItem
-                        text={item.name}
-                        key={item.id}
-                        id={item.id}
-                        checked={item.checked}
-                        toggleChecked={handlerToggleChecked}
-                        onSaveItemName={handleSaveItemName}
-                        onDeleteItem={handleDeleteItem}
-                      />
-                    ))}
-                </SortableContext>
+                <div className={styles.itemsList} data-category-id={category.id}>
+                  {itemsInCategory.map(item => (
+                    <ListItem
+                      text={item.name}
+                      key={item.id}
+                      id={item.id}
+                      checked={item.checked}
+                      selected={selectedItemIds.has(item.id)}
+                      toggleChecked={handlerToggleChecked}
+                      onToggleSelect={handleToggleSelectItem}
+                      onSaveItemName={handleSaveItemName}
+                      onDeleteItem={handleDeleteItem}
+                      onMoveByKeyboard={handleMoveItemByKeyboard}
+                      dragLabel={translations.dragItemHint}
+                      reorderLabel={translations.reorderItemLabel.replace('{name}', item.name)}
+                      editLabel={translations.ViewItemTitle}
+                      deleteLabel={translations.deleteAction}
+                      selectLabel={translations.selectItemHint}
+                      deselectLabel={translations.deselectItemHint}
+                    />
+                  ))}
+                </div>
               </div>
             );
-          })
-        ) : currentList ? (
-          <RowLabel text={translations.noItemMessage} />
-        ) : null}
+          })}
+        </div>
 
-        {(() => {
-          const hasChanges = JSON.stringify(currentList?.categories) !==
-                             JSON.stringify(currentList?._originalCategories);
-          if (!hasChanges) return null;
+        {items.length === 0 && (
+          <RowLabel text={translations.noItemMessage} />
+        )}
+        {items.length > 0 && visibleItems.length === 0 && (
+          <RowLabel text={translations.hiddenCheckedEmpty} />
+        )}
+
+        {hasCategoryChanges && (() => {
           const existingTemplate = currentList?.templateId
-            ? userTemplates.find(t => t.id === currentList.templateId)
+            ? userTemplates.find(t => String(t.id) === String(currentList.templateId))
             : null;
           if (!existingTemplate) {
             return (
               <div className={styles.saveRow}>
-                <button className={styles.saveButton} onClick={handleOpenSaveAsNew}>
+                <button type="button" className={styles.saveButton} onClick={handleOpenSaveAsNew}>
                   {translations.saveAsNewTemplate} <FiSave />
                 </button>
               </div>
@@ -417,23 +846,22 @@ function ViewList() {
             : existingTemplate.name;
           return (
             <>
-              
               <RowNormal>
-                <span className={styles.infoRow}>{translations.currentTemplateText}</span>                
+                <span className={styles.infoRow}>{translations.currentTemplateText}</span>
               </RowNormal>
               <RowNormal>
-                <span className={styles.infoRow}><strong>"{templateName}"</strong></span>                
+                <span className={styles.infoRow}><strong>&quot;{templateName}&quot;</strong></span>
               </RowNormal>
               <div className={styles.saveRow}>
-                <button className={styles.updateButton} onClick={handleUpdateTemplate}>
-                   <span>{translations.updateTemplate}</span>
-                   <FiRefreshCw />
+                <button type="button" className={styles.updateButton} onClick={handleUpdateTemplate}>
+                  <span>{translations.updateTemplate}</span>
+                  <FiRefreshCw />
                 </button>
               </div>
               <div className={styles.saveRow}>
-                <button className={styles.saveButton} onClick={handleOpenSaveAsNew}>
-                   <span>{translations.saveAsNewTemplate}</span>
-                   <FiSave />
+                <button type="button" className={styles.saveButton} onClick={handleOpenSaveAsNew}>
+                  <span>{translations.saveAsNewTemplate}</span>
+                  <FiSave />
                 </button>
               </div>
             </>
@@ -441,20 +869,46 @@ function ViewList() {
         })()}
       </NotebookSheet>
 
-      {!!activeId && (
-        <div className={styles.dropZones}>
-          <TrashDropZone show />
-          <CategoryDropZone show />
+      {selectedItemIds.size > 0 && (
+        <div
+          className={styles.selectionBar}
+          role="region"
+          aria-label={translations.selectionBarLabel}
+        >
+          <div className={styles.selectionBarTop}>
+            <span className={styles.selectionCount}>
+              {translations.selectedCountLabel.replace('{count}', String(selectedItemIds.size))}
+            </span>
+            <button
+              type="button"
+              className={styles.selectionLink}
+              onClick={allVisibleSelected ? handleClearSelection : handleSelectAll}
+            >
+              {allVisibleSelected ? translations.clearSelection : translations.selectAll}
+            </button>
+            <button
+              type="button"
+              className={styles.selectionClose}
+              onClick={handleClearSelection}
+              aria-label={translations.clearSelection}
+              title={translations.clearSelection}
+            >
+              <FiX />
+            </button>
+          </div>
+          <div className={styles.selectionBarActions}>
+            <button type="button" className={styles.selectionMove} onClick={handleOpenMoveModal}>
+              <FiMove />
+              <span>{translations.moveToLabel}</span>
+            </button>
+            <button type="button" className={styles.selectionDelete} onClick={handleDeleteSelected}>
+              <FiTrash2 />
+              <span>{translations.deleteSelectedLabel}</span>
+            </button>
+          </div>
         </div>
       )}
-      <DragOverlay dropAnimation={null}>
-        {activeItem ? (
-          <div className={styles.dragOverlayItem}>
-            <span>{activeItem.name}</span>
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
+    </>
   );
 }
 

@@ -1,33 +1,91 @@
 .toast-container {
-    position: fixed;
-    bottom: 180px;
-    left: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    z-index: 9999;
+  position: fixed;
+  bottom: 180px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  max-width: min(400px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--rowFontSize);
+  font-size: 1.4em;
+  background-color: var(--notebookBackColor);
+  color: var(--textNormalColor);
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: solid 2px var(--rowSecondaryColor);
+  box-shadow: var(--shadowListItem);
+  animation: fadeInOut 0.5s ease-in-out;
+}
+
+.toast-with-action {
+  border-color: var(--notebookAccentColor);
+}
+
+.toast-message {
+  flex: 1;
+  line-height: 1.25;
+}
+
+.toast-action {
+  flex-shrink: 0;
+  border: 1px solid var(--textNormalColor);
+  background-color: var(--bodyBackgroundColor);
+  color: var(--textNormalColor);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-family: var(--appInfoFontFamily);
+  font-size: 0.62em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.toast-action:hover,
+.toast-action:focus-visible {
+  background-color: var(--notebookAccentColor);
+  border-color: var(--notebookAccentColor);
+  color: #ffffff;
+}
+
+.toast-dismiss {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--textNormalColor);
+  cursor: pointer;
+  font-size: 1.1em;
+  line-height: 1;
+  padding: 4px;
+}
+
+.toast-dismiss:hover,
+.toast-dismiss:focus-visible {
+  opacity: 0.7;
+}
+
+@keyframes fadeInOut {
+  0% {
+    opacity: 0;
+    transform: translateY(100px);
   }
-  
-  .toast {
-    font-size: var(--rowFontSize);
-    font-size: 1.4em;
-    background-color: var(--notebookBackColor);
-    color: var(--textNormalColor);
-    padding: 10px 14px;
-    border-radius: 5px;
-    border: solid 2px var(--rowSecondaryColor);
-    box-shadow: var(--shadowListItem);
-    animation: fadeInOut 0.5s ease-in-out;
+  100% {
+    opacity: 1;
+    transform: translateY(0);
   }
-  
-  @keyframes fadeInOut {
-    0% {
-      opacity: 0;
-      transform: translateY(100px);
-    }
-    100% {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-  
+}
+
+body.cuadernito-has-selection .toast-container {
+  bottom: 290px;
+}

@@ -6,20 +6,20 @@ import styles from "./SplashHome.module.css";
 function SplashHome() {
   const { translations, userSettings } = useContext(DataContext);
   const navigate = useNavigate();
-  const imageSiteUrl = import.meta.env.VITE_IMAGE_DIRECTORY;
   const lang = userSettings.language || "es";
-  const t = translations[lang] || translations;
+  const t = translations;
 
   return (
     <div className={styles.container}>
       <img
-        src={`${imageSiteUrl}/Cuadernitoapp.png`}
+        src="/images/Cuadernitoapp.png"
         alt="Cuadernito app"
         className={styles.logo}
       />
       <h1 className={styles.title}>{t.appName}</h1>
       <p className={styles.description}>{t.splashDescription}</p>
       <button
+        type="button"
         className={styles.startButton}
         onClick={() => navigate("/lists")}
       >
@@ -33,7 +33,7 @@ function SplashHome() {
           navigate(lang === "es" ? "/ayuda" : "/help");
         }}
       >
-        {lang === "es" ? "¿Cómo usar Cuadernito?" : "How to use Cuadernito?"}
+        {translations.helpLinkLabel}
       </a>
     </div>
   );

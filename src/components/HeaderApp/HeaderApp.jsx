@@ -9,7 +9,6 @@ import { ModalSettings } from '../MyModals/ModalSettings';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 const HeaderApp = () => {
-    const imageSiteUrl = import.meta.env.VITE_IMAGE_DIRECTORY;  
     const { translations, isDataLoaded, userSettings, editUserSetting, themes, addToast } = useContext(DataContext);  
     const [ showSettingsModal, setShowSettingsModal] = useState(false);
     const [ currentUserSettings, setCurrentUserSettings] = useState({});
@@ -36,7 +35,7 @@ const HeaderApp = () => {
             return;
         }
 
-        const listMatch = path.match(/^\/lists\/(\d+)$/);
+        const listMatch = path.match(/^\/lists\/[^/]+$/);
         if (listMatch) {
             navigate('/lists');
             return;
@@ -69,6 +68,10 @@ const HeaderApp = () => {
         addToast(translations.toastSettingsSaved);
     }
 
+    const handlerSettingsImported = () => {
+        setShowSettingsModal(false);
+    }
+
     const handlerCancelSettings = (e) => {    
         if (e) e.preventDefault();
         editUserSetting(backupUserSettings);
@@ -96,11 +99,12 @@ const HeaderApp = () => {
             onClose={handlerCancelSettings}
             title={translations.modalSettingsTitle}
             subtitle={translations.modalSettingsSubtitle} 
-            onClickYes={handlerSaveSettings}                    
+            onClickYes={handlerSaveSettings}
+            onImported={handlerSettingsImported}
             data={data}
             />             
     
-            <img src={`${imageSiteUrl}/Cuadernitoapp50opacity.png`} alt="Cuadernito app" title="Cuadernito app"  className={styles.headerImage} onClick={goHome}/>
+            <img src="/images/Cuadernitoapp50opacity.png" alt="Cuadernito app" title="Cuadernito app"  className={styles.headerImage} onClick={goHome}/>
 
             <HeaderAppButton onClickHandler={GoBack} 
                 text={translations.backButton} >

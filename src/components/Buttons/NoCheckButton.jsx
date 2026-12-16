@@ -4,9 +4,9 @@ import { FiSquare } from "react-icons/fi";
 
 function NoCheckButton({onClick}) {
   return (
-    <button className={styles.button} onClick={onClick}>
+    <span className={styles.button} onClick={onClick}>
       <FiSquare  />
-    </button>
+    </span>
   );
 }
 

@@ -1,4 +1,5 @@
-import { useState, useEffect, useContext, useRef } from 'react';
+import { useState, useEffect, useContext, useRef, useId } from 'react';
+import PropTypes from 'prop-types';
 import ModalButton from '../ModalButton/ModalButton';
 import { FiXCircle, FiTag, FiSave, FiEdit2, FiTrash2 } from 'react-icons/fi';
 import Modal from './Modal';
@@ -16,7 +17,14 @@ export const ModalChangeCategory = ({
   onSave,
   listCategories = []
 }) => {
-  const { translations, addListCategory, editListCategory, deleteListCategory, editItemFromList, categoriesColors, addToast, userSettings } = useContext(DataContext);
+  const { translations, addListCategory, editListCategory, deleteListCategory, moveItem, categoriesColors, addToast, addUndoToast, userSettings } = useContext(DataContext);
+  const formId = useId();
+  const titleId = `${formId}-title`;
+  const editTitleId = `${formId}-edit-title`;
+  const searchId = `${formId}-search`;
+  const newCategoryInputId = `${formId}-new-category`;
+  const newCategoryToggleId = `${formId}-toggle-new`;
+  const editCategoryInputId = `${formId}-edit-category`;
 
   const catName = (cat) => {
     const lang = userSettings.language || 'es';
@@ -80,20 +88,22 @@ const finalCategories = currentValid
         setSelectedColor(data);
     }
 
-  const handleCreateCategory = () => {
+  const handleCreateCategory = async () => {
     if (newCategoryName.trim() === '') return;
-    const newCat = {
-      id: Date.now(),
-      name: newCategoryName,
-      colorId: selectedColorId
+    const lang = userSettings.language || 'es';
+    const newCatData = {
+      name: newCategoryName.trim(),
+      ...(lang === 'en' ? { nameEn: newCategoryName.trim() } : {}),
+      colorId: selectedColorId,
     };
-    addListCategory(listId, newCat);
+    const createdCategory = await addListCategory(listId, newCatData);
     addToast(translations.toastCategoryCreated);
-    setSelectedCategory(newCat);
-    setSearchTerm(catName(newCat));
+    setSelectedCategory(createdCategory);
+    setSearchTerm(catName(createdCategory));
     setShowNewCategory(false);
     setNewCategoryName('');
-    setSelectedColor('#ffffff');
+    setSelectedColorId(categoriesColors[1]);
+    setSelectedColor(categoriesColors[1]);
     if (listRef.current) {
       listRef.current.scrollTop = 0;
     }
@@ -123,8 +133,8 @@ const finalCategories = currentValid
     setShowEditModal(false);
   };
 
-  const handleSaveEditCategory = () => {
-    if (editCategoryName.trim() === '') return;
+  const handleSaveEditCategory = async () => {
+    if (!editingCategory || editCategoryName.trim() === '') return;
     const lang = userSettings.language || 'es';
     const updates = { colorId: editCategoryColorId };
     if (lang === 'en') {
@@ -132,41 +142,64 @@ const finalCategories = currentValid
     } else {
       updates.name = editCategoryName.trim();
     }
-    editListCategory(listId, editingCategory.id, updates);
+    await editListCategory(listId, editingCategory.id, updates);
     addToast(translations.toastCategoryEdited);
     setSelectedCategory({ ...editingCategory, ...updates });
     setSearchTerm(editCategoryName.trim());
     handleCancelEdit();
   };
 
-  const handleDeleteCategory = () => {
-    deleteListCategory(listId, editingCategory.id);
-    addToast(translations.toastCategoryDeleted);
-    const sinCategoria = listCategories.find(c => c.id === 0) || { id: 0, name: 'Sin categoría', colorId: '0' };
+  const getDefaultCategory = () =>
+    listCategories.find(c => c.isSystem) || listCategories[0] || { id: '', name: translations.noCategory, nameEn: translations.noCategory, colorId: '0', isSystem: true };
+
+  const handleDeleteCategory = async () => {
+    if (!editingCategory || editingCategory.isSystem) return;
+    const result = await deleteListCategory(listId, editingCategory.id);
+    if (result?.undo) {
+      addUndoToast(translations.toastCategoryDeleted, result.undo);
+    } else {
+      addToast(translations.toastCategoryDeleted);
+    }
+    const defaultCategory = getDefaultCategory();
     if (selectedCategory && selectedCategory.id === editingCategory.id) {
-      setSelectedCategory(sinCategoria);
+      setSelectedCategory(defaultCategory);
       setSearchTerm('');
     }
     if (itemCategory && itemCategory.id === editingCategory.id && setItemCategory) {
-      setItemCategory(sinCategoria);
+      setItemCategory(defaultCategory);
     }
     handleCancelEdit();
   };
 
-  const updateData = () => {
-    const editedItem = {
-      categoryId: selectedCategory.id,
+  const updateData = async () => {
+    if (!item || !selectedCategory) return;
+    try {
+      if (item.categoryId !== selectedCategory.id) {
+        const result = await moveItem(listId, item.id, selectedCategory.id);
+        if (result?.undo) {
+          addUndoToast(translations.toastCategoryChanged, result.undo);
+        } else {
+          addToast(translations.toastCategoryChanged);
+        }
+      } else {
+        addToast(translations.toastCategoryChanged);
+      }
+      if (setItemCategory) setItemCategory(selectedCategory);
+    } catch (error) {
+      console.error('No se pudo cambiar la categoría del item:', error);
+      addToast(translations.toastMoveError);
     }
-    editItemFromList(listId, item.id, editedItem);
-    addToast(translations.toastCategoryChanged);
-    setItemCategory(selectedCategory);
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (!selectedCategory) {
+      onClose();
+      return;
+    }
     if (onSave) {
-      onSave(selectedCategory);
+      await onSave(selectedCategory);
     } else {
-      updateData();
+      await updateData();
     }
     onClose();
   };
@@ -179,13 +212,16 @@ const handleChangeSearchTerm = (e) => {
 }
 
   const currentCategory = currentValid;
+  const colorLabel = (index) => translations.colorLabel.replace('{index}', String(index + 1));
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
-      <p className="modal-content-paragraph">{translations.changeCategoryTitle}</p>
+    <>
+    <Modal isOpen={isOpen} onClose={onClose} labelledBy={titleId}>
+      <p id={titleId} className="modal-content-paragraph">{translations.changeCategoryTitle}</p>
 
-      <label className={styles.modalChangeCatLabelSearch}>{translations.searchCategoryPlaceholder}</label>
+      <label className={styles.modalChangeCatLabelSearch} htmlFor={searchId}>{translations.searchCategoryPlaceholder}</label>
       <input
+        id={searchId}
         className={styles.modalChangeCatInput}
         type="text"
         placeholder={translations.searchCategoryPlaceholder}
@@ -196,7 +232,7 @@ const handleChangeSearchTerm = (e) => {
       <ul className={styles.modalChangeCatCategoriesDropdown} ref={listRef}>
         {finalCategories.map((category, index) => (
           <li
-            key={index}
+            key={category.id || index}
             style={{
               backgroundColor: categoriesColors[category.colorId],
               border:
@@ -204,18 +240,28 @@ const handleChangeSearchTerm = (e) => {
                   ? '3px solid black'
                   : 'none',
             }}
-            onClick={() => handleSelectCategory(category)}
           >
-            <FiTag /> <span style={{ flex: 1 }}>{catName(category)}</span>
-            {category.id !== 0 && (
+            <button
+              type="button"
+              className={styles.categorySelectBtn}
+              onClick={() => handleSelectCategory(category)}
+              aria-pressed={!!(currentCategory && category.id === currentCategory.id)}
+            >
+              <FiTag aria-hidden="true" />
+              <span style={{ flex: 1 }}>{catName(category)}</span>
+            </button>
+            {!category.isSystem && String(category.id) !== '0' && (
               <button
+                type="button"
                 className={styles.editCatBtn}
                 onClick={(e) => {
                   e.stopPropagation();
                   handleStartEdit(category);
                 }}
+                aria-label={`${translations.editCategoryTitle}: ${catName(category)}`}
+                title={translations.editCategoryTitle}
               >
-                <FiEdit2 />
+                <FiEdit2 aria-hidden="true" />
               </button>
             )}
           </li>
@@ -223,66 +269,76 @@ const handleChangeSearchTerm = (e) => {
       </ul>
 
       {showEditModal && editingCategory && (
-        <Modal isOpen={showEditModal} onClose={handleCancelEdit}>
-          <p className="modal-content-paragraph">{translations.editCategoryTitle}</p>
+        <Modal isOpen={showEditModal} onClose={handleCancelEdit} labelledBy={editTitleId}>
+          <p id={editTitleId} className="modal-content-paragraph">{translations.editCategoryTitle}</p>
 
+          <label className={styles.modalChangeCatLabelSearch} htmlFor={editCategoryInputId}>{translations.categoryNameLabel}</label>
           <div style={{ position: 'relative' }}>
             <input
+              id={editCategoryInputId}
               className={styles.modalChangeCatEditInput}
               type="text"
               value={editCategoryName}
               onChange={(e) => setEditCategoryName(e.target.value)}
               style={{ backgroundColor: categoriesColors[editCategoryColorId] }}
             />
-            <FiTag className={styles.modalChangeCatNewInputIcon} />
+            <FiTag className={styles.modalChangeCatNewInputIcon} aria-hidden="true" />
           </div>
 
           <div className={styles.modalChangeCatColors}>
-            {Object.entries(categoriesColors).map(([key, data]) => (
+            {Object.entries(categoriesColors).map(([key, data], colorIndex) => (
               <button
                 key={key}
+                type="button"
                 className={styles.modalChangeCatColorBtn}
                 style={{
                   backgroundColor: data,
                   border: editCategoryColorId == key ? '2px solid #333' : 'none',
                 }}
                 onClick={() => setEditCategoryColorId(key)}
+                aria-label={colorLabel(colorIndex)}
+                title={colorLabel(colorIndex)}
+                aria-pressed={editCategoryColorId == key}
               />
             ))}
           </div>
           <div className={styles.modalChangeCatEditButtons}>
             <button
+              type="button"
               className={styles.modalChangeCatCreateBtn}
               onClick={handleSaveEditCategory}
             >
               {translations.editCategorySaveButton}
             </button>
             <button
+              type="button"
               className={styles.modalChangeCatDeleteBtn}
               onClick={handleDeleteCategory}
             >
-              <FiTrash2 /> {translations.editCategoryDeleteButton}
+              <FiTrash2 aria-hidden="true" /> {translations.editCategoryDeleteButton}
             </button>
           </div>
         </Modal>
       )}
 
-      <label className={styles.modalChangeCatLabel} htmlFor='showNewCategory'>
+      <label className={styles.modalChangeCatLabel} htmlFor={newCategoryToggleId}>
         {translations.createNewCategoryAnswer}
         <input
-          id='showNewCategory'
+          id={newCategoryToggleId}
           type="checkbox"
           checked={showNewCategory}
           className={styles.modalChangeCatLabelCheckbox}
           onChange={() => setShowNewCategory(!showNewCategory)}
+          aria-label={translations.createNewCategoryAnswer}
         />
       </label>
 
       {showNewCategory && (
         <div className={styles.modalChangeCatNewWrapper}>
-          <label className={styles.modalChangeCatLabelSearch}>{translations.inputNewCategoryNamePlaceholder}</label>
+          <label className={styles.modalChangeCatLabelSearch} htmlFor={newCategoryInputId}>{translations.inputNewCategoryNamePlaceholder}</label>
           <div style={{ position: 'relative' }}>
             <input
+              id={newCategoryInputId}
               className={styles.modalChangeCatNewInput}
               type="text"
               placeholder={translations.inputNewCategoryNamePlaceholder}
@@ -290,23 +346,28 @@ const handleChangeSearchTerm = (e) => {
               onChange={(e) => setNewCategoryName(e.target.value)}
               style={{backgroundColor: selectedColor}}
             />
-            <FiTag className={styles.modalChangeCatNewInputIcon}/>
+            <FiTag className={styles.modalChangeCatNewInputIcon} aria-hidden="true" />
           </div>
 
           <div className={styles.modalChangeCatColors}>
-            {Object.entries(categoriesColors).map(([key, data]) => (
+            {Object.entries(categoriesColors).map(([key, data], colorIndex) => (
               <button
                 key={key}
+                type="button"
                 className={styles.modalChangeCatColorBtn}
                 style={{
                   backgroundColor: data,
                   border: selectedColor === data ? '2px solid #333' : 'none',
                 }}
                 onClick={() => handleClickNewCatColor({key, data})}
+                aria-label={colorLabel(colorIndex)}
+                title={colorLabel(colorIndex)}
+                aria-pressed={selectedColorId === key}
               />
             ))}
           </div>
           <button
+            type="button"
             className={styles.modalChangeCatCreateBtn}
             onClick={handleCreateCategory}
           >
@@ -316,7 +377,7 @@ const handleChangeSearchTerm = (e) => {
       )}
 
       <div className="buttons-container">
-        <ModalButton onClickHandler={onClose} text="cancelar">
+        <ModalButton onClickHandler={onClose} text={translations.cancelButton}>
           <FiXCircle />
         </ModalButton>
         <ModalButton onClickHandler={handleSave} text={translations.rowButtonSave}>
@@ -325,5 +386,33 @@ const handleChangeSearchTerm = (e) => {
       </div>
       <div ref={bottomRef} />
     </Modal>
+    </>
   );
 };
+
+ModalChangeCategory.propTypes = {
+  isOpen: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  item: PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    categoryId: PropTypes.string,
+  }),
+  listId: PropTypes.string,
+  itemCategory: PropTypes.shape({
+    id: PropTypes.string,
+    name: PropTypes.string,
+    nameEn: PropTypes.string,
+    colorId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+    isSystem: PropTypes.bool,
+  }),
+  setItemCategory: PropTypes.func,
+  onSave: PropTypes.func,
+  listCategories: PropTypes.arrayOf(PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    name: PropTypes.string,
+    nameEn: PropTypes.string,
+    colorId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+    isSystem: PropTypes.bool,
+  })),
+};
+

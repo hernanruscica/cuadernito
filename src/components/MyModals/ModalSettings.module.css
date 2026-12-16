@@ -1,0 +1,156 @@
+.backupSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--textNormalColor);
+  border-radius: 14px;
+  background-color: var(--notebookBackColor);
+  color: var(--textNormalColor);
+}
+
+.backupTitle {
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin: 0;
+}
+
+.backupDescription {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  margin: 0;
+  opacity: 0.8;
+}
+
+.backupButtons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.backupButton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--textNormalColor);
+  background-color: var(--bodyBackgroundColor);
+  color: var(--textNormalColor);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.backupButton:hover:not(.disabled) {
+  background-color: var(--notebookAccentColor);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.backupButton:disabled,
+.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.backupButton svg {
+  width: 18px;
+  height: 18px;
+}
+
+.fileInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.importConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 2px dashed var(--notebookAccentColor);
+  background-color: var(--bodyBackgroundColor);
+}
+
+.importConfirmText {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.importConfirmButtons {
+  display: flex;
+  gap: 8px;
+}
+
+.confirmImportButton,
+.cancelImportButton {
+  flex: 1;
+  padding: 8px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--textNormalColor);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.confirmImportButton {
+  background-color: var(--notebookAccentColor);
+  border-color: var(--notebookAccentColor);
+  color: #ffffff;
+}
+
+.cancelImportButton {
+  background-color: var(--notebookBackColor);
+  color: var(--textNormalColor);
+}
+
+.importError {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #c0392b;
+  font-weight: 600;
+}
+
+.backupStatus {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--textNormalColor);
+  background-color: var(--bodyBackgroundColor);
+}
+
+.backupLastBackup {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.backupWarning {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: #9a5b00;
+  font-weight: 600;
+}

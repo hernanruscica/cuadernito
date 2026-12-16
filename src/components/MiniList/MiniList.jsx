@@ -1,37 +1,29 @@
+import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import styles from './MiniList.module.css';
-import { FiPlus } from "react-icons/fi";
-import { useDraggable } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
+import { FiPlus, FiTrash2 } from "react-icons/fi";
 
-const MiniList = ({ children, id, subtitle01 = 'empty', subtitle02 = '', onClick, type = 'default', textNewList }) => {
+const MiniList = ({
+  children,
+  id,
+  subtitle01 = 'empty',
+  subtitle02 = '',
+  onClick,
+  onDelete,
+  deleteLabel = 'Delete list',
+  type = 'default',
+  textNewList,
+}) => {
   const isNewList = type === 'newlist';
-
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    isDragging,
-  } = useDraggable({
-    id: id?.toString() ?? 'newlist',
-    disabled: isNewList,
-  });
-
-  const style = {
-    transform: CSS.Translate.toString(transform),
-    opacity: isDragging ? 0.3 : 1,
-    zIndex: isDragging ? 1 : 'auto',
-  };
 
   if (isNewList) {
     return (
       <Link to={`/lists/${id}`} onClick={onClick}
         className={`${styles.mainScreenContainer} ${styles.newList}`}>
         <div className={styles.listHeader}>
-          <div style={{ display: "Flex", alignItems: "center", justifyContent: "space-around", gap: "5px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-around", gap: "5px" }}>
             <span>{textNewList}</span>
-            <FiPlus />
+            <FiPlus aria-hidden="true" />
           </div>
         </div>
         <div className={styles.listSection}>
@@ -42,13 +34,7 @@ const MiniList = ({ children, id, subtitle01 = 'empty', subtitle02 = '', onClick
   }
 
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={styles.wrapper}
-      {...attributes}
-      {...listeners}
-    >
+    <div className={styles.wrapper}>
       <Link to={`/lists/${id}`} onClick={onClick} className={styles.mainScreenContainer}>
         <div className={styles.content}>
           <div className={styles.listHeader}>
@@ -59,8 +45,35 @@ const MiniList = ({ children, id, subtitle01 = 'empty', subtitle02 = '', onClick
           </div>
         </div>
       </Link>
+      {onDelete && (
+        <button
+          type="button"
+          className={styles.deleteButton}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onDelete();
+          }}
+          aria-label={deleteLabel}
+          title={deleteLabel}
+        >
+          <FiTrash2 aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
-}
+};
+
+MiniList.propTypes = {
+  children: PropTypes.node,
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  subtitle01: PropTypes.string,
+  subtitle02: PropTypes.string,
+  onClick: PropTypes.func,
+  onDelete: PropTypes.func,
+  deleteLabel: PropTypes.string,
+  type: PropTypes.string,
+  textNewList: PropTypes.string,
+};
 
 export default MiniList;

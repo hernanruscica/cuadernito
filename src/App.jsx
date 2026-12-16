@@ -1,4 +1,3 @@
-import React from "react";
 import { Routes, Route } from "react-router-dom";
 import SplashHome from "./components/SplashHome/SplashHome";
 import Home from "./components/Home/Home";
@@ -9,11 +8,12 @@ import Toast from "./components/Toast/Toast";
 import "./App.css";
 import {DataProvider, DataContext } from './context/DataContext';
 import ThemeLoader from "./components/ThemeLoader/ThemeLoader";
+import PwaUpdater from "./components/PwaUpdater/PwaUpdater";
 import { useContext } from "react";
 
 function ToastContainer() {
-  const { toasts, removeToast } = useContext(DataContext);
-  return <Toast messages={toasts} onClose={removeToast} />;
+  const { toasts, removeToast, translations } = useContext(DataContext);
+  return <Toast messages={toasts} onClose={removeToast} closeLabel={translations.toastCloseLabel} />;
 }
 
 function App() {
@@ -23,6 +23,7 @@ function App() {
         <DataProvider>
             <ThemeLoader />
             <ToastContainer />
+            <PwaUpdater />
             <HeaderApp />          
           <Routes>          
             <Route path="/" element={<SplashHome />} />

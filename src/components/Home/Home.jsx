@@ -37,116 +37,73 @@ const categoryFiles = {
 
 import { ModalConfirm } from "../MyModals/ModalConfirm";
 
-import {
-  DndContext,
-  DragOverlay,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  pointerWithin,
-} from "@dnd-kit/core";
-import HomeDropZone from "../HomeDropZone/HomeDropZone";
-
 function Home() {
-  const { lists, addList, deleteListFromContext, translations, addToast, userSettings } = useContext(DataContext);
+  const { lists, addList, deleteListFromContext, translations, addToast, addUndoToast, userSettings } = useContext(DataContext);
   const navigate = useNavigate();
   const [searchInputText, setSearchInputText] = useState('');
 
-  const [activeId, setActiveId] = useState(null);
-  const [activeList, setActiveList] = useState(null);
-  const [deleteCandidateId, setDeleteCandidateId] = useState(null);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: { distance: 5 },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 200, tolerance: 5 },
-    })
-  );
-
   const filteredLists = lists.filter(list =>
-    list.name.toLowerCase().includes(searchInputText)
+    (list.name || '').toLowerCase().includes(searchInputText)
   );
-
-  const formatDate = (date) => {
-    const options = {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    };
-    return new Intl.DateTimeFormat("es-ES", options).format(date);
-  };
 
   const handleAddNewList = (e) => {
     e.preventDefault();
     setShowTemplateModal(true);
   };
 
-  const handleStartFromScratch = () => {
+  const buildUniqueName = (baseName) => GetNewName(baseName, lists.map(list => list.name), 99);
+
+  const handleStartFromScratch = async () => {
     const lang = userSettings.language || 'es';
     const genericTpl = plantillas[0];
     const baseName = lang === 'en' ? genericTpl.defaultNameEn : genericTpl.defaultName;
-    const newName = GetNewName(baseName, lists.map(list => list.name), 99);
+    const newName = buildUniqueName(baseName);
     if (newName === -1) {
       addToast(translations.toastNameRepeat);
       return;
     }
-    const newList = {
-      id: Date.now(),
-      name: newName,
-      items: [],
-      createdDate: formatDate(new Date()),
-      templateId: null,
-      categories: [
-        { id: 0, name: 'Sin categoría', nameEn: 'No category', colorId: '0' }
-      ],
-      _originalCategories: [
-        { id: 0, name: 'Sin categoría', nameEn: 'No category', colorId: '0' }
-      ],
-    };
-    addList(newList);
-    navigate(`/lists/${newList.id}`);
+    try {
+      const newList = await addList({ name: newName, templateId: null, categories: [] });
+      addToast(translations.toastNewList);
+      navigate(`/lists/${newList.id}`);
+    } catch (error) {
+      console.error('No se pudo crear la lista:', error);
+      addToast(translations.toastListCreateError);
+    }
   };
 
-  const handleSelectTemplate = (tpl) => {
+  const handleSelectTemplate = async (tpl) => {
     const lang = userSettings.language || 'es';
     const baseName = lang === 'en' ? (tpl.defaultNameEn || tpl.nameEn) : (tpl.defaultName || tpl.name);
-    const newName = GetNewName(baseName, lists.map(list => list.name), 99);
+    const newName = buildUniqueName(baseName);
     if (newName === -1) {
       addToast(translations.toastNameRepeat);
       return;
     }
-    let categories = [];
 
-    if (tpl.categories) {
+    let categories = [];
+    if (Array.isArray(tpl.categories) && tpl.categories.length > 0) {
       categories = tpl.categories.map(cat => ({ ...cat }));
     } else if (tpl.filename) {
       const rawCategories = categoryFiles[tpl.filename] || [];
       categories = rawCategories.map(cat => ({ ...cat }));
-    } else {
-      categories = [
-        { id: 0, name: 'Sin categoría', nameEn: 'No category', colorId: '0' }
-      ];
     }
 
-    const newList = {
-      id: Date.now(),
-      name: newName,
-      items: [],
-      createdDate: formatDate(new Date()),
-      templateId: tpl.id,
-      categories: categories,
-      _originalCategories: JSON.parse(JSON.stringify(categories)),
-    };
-    addList(newList);
-    navigate(`/lists/${newList.id}`);
+    try {
+      const newList = await addList({
+        name: newName,
+        templateId: tpl.id ?? null,
+        categories,
+      });
+      addToast(translations.toastNewList);
+      navigate(`/lists/${newList.id}`);
+    } catch (error) {
+      console.error('No se pudo crear la lista desde la plantilla:', error);
+      addToast(translations.toastListCreateError);
+    }
   };
 
   const handleChangeInputText = (e) => {
@@ -154,100 +111,63 @@ function Home() {
     setSearchInputText(inputValue);
   };
 
-  const handleDragStart = (event) => {
-    const { active } = event;
-    const list = lists.find(l => l.id.toString() === active.id);
-    setActiveId(active.id);
-    setActiveList(list);
-  };
-
-  const handleDragEnd = (event) => {
-    const { active, over } = event;
-
-    if (over) {
-      if (over.id === 'home-action-open') {
-        navigate(`/lists/${active.id}`);
-      } else if (over.id === 'home-action-delete') {
-        setDeleteCandidateId(active.id);
-        setShowDeleteConfirm(true);
+  const handleConfirmDelete = async () => {
+    if (deleteCandidate) {
+      try {
+        const result = await deleteListFromContext(deleteCandidate.id);
+        if (result?.undo) {
+          addUndoToast(translations.toastListDeleted, result.undo);
+        } else {
+          addToast(translations.toastListDeleted);
+        }
+      } catch (error) {
+        console.error('No se pudo eliminar la lista:', error);
       }
     }
-
-    setActiveId(null);
-    setActiveList(null);
-  };
-
-  const handleDragCancel = () => {
-    setActiveId(null);
-    setActiveList(null);
-  };
-
-  const handleConfirmDelete = () => {
-    if (deleteCandidateId) {
-      deleteListFromContext(deleteCandidateId);
-      addToast(translations.toastListDeleted);
-    }
-    setDeleteCandidateId(null);
-    setShowDeleteConfirm(false);
+    setDeleteCandidate(null);
   };
 
   const handleCancelDelete = () => {
-    setDeleteCandidateId(null);
-    setShowDeleteConfirm(false);
+    setDeleteCandidate(null);
   };
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={pointerWithin}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={handleDragCancel}
-    >
-      <div className={styles.MiniListContainer}>
-        <ModalConfirm
-          isOpen={showDeleteConfirm}
-          onClose={handleCancelDelete}
-          itemName={activeList?.name || ''}
-          title={translations.deleteListConfirmMsg}
-          yesText={translations.deleteListYesText}
-          notText={translations.deleteListNotText}
-          onClickNot={handleCancelDelete}
-          onClickYes={handleConfirmDelete}
-        />
+    <div className={styles.MiniListContainer}>
+      <ModalConfirm
+        isOpen={!!deleteCandidate}
+        onClose={handleCancelDelete}
+        itemName={deleteCandidate?.name || ''}
+        title={translations.deleteListConfirmMsg}
+        yesText={translations.deleteListYesText}
+        notText={translations.deleteListNotText}
+        onClickNot={handleCancelDelete}
+        onClickYes={handleConfirmDelete}
+      />
 
-        <ModalSelectTemplate
-          isOpen={showTemplateModal}
-          onClose={() => setShowTemplateModal(false)}
-          onStartFromScratch={handleStartFromScratch}
-          onSelectTemplate={handleSelectTemplate}
-        />
-        <SearchNavBar value={searchInputText} onChange={handleChangeInputText} listsQty={filteredLists?.length} />
-        <AddListButton
-          textNewList={translations.listName}
-          onClick={handleAddNewList} />
+      <ModalSelectTemplate
+        isOpen={showTemplateModal}
+        onClose={() => setShowTemplateModal(false)}
+        onStartFromScratch={handleStartFromScratch}
+        onSelectTemplate={handleSelectTemplate}
+      />
+      <SearchNavBar value={searchInputText} onChange={handleChangeInputText} listsQty={filteredLists.length} />
+      <AddListButton
+        textNewList={translations.listName}
+        onClick={handleAddNewList} />
 
-        {filteredLists.length > 0 ? (
-          filteredLists.map((list, index) => (
-            <MiniList id={list.id}
-              subtitle01={list.createdDate}
-              subtitle02={`${list.items.length} items`}
-              key={`list_${index}_${list.id}`}>
-              <span>{list.name}</span>
-            </MiniList>
-          ))
-        ) : null}
-      </div>
-
-      <HomeDropZone show={!!activeId} activeId={activeId} />
-      <DragOverlay dropAnimation={null}>
-        {activeList ? (
-          <div className={styles.dragOverlayList}>
-            <span>{activeList.name}</span>
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
+      {filteredLists.map((list) => (
+        <MiniList
+          id={list.id}
+          subtitle01={list.createdDate}
+          subtitle02={translations.itemsCountLabel.replace('{count}', String(list.items.length))}
+          key={list.id}
+          onDelete={() => setDeleteCandidate(list)}
+          deleteLabel={translations.rowButtonDeleteList}
+        >
+          <span>{list.name}</span>
+        </MiniList>
+      ))}
+    </div>
   );
 }
 

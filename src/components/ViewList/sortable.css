@@ -1,0 +1,44 @@
+/* Global styles for SortableJS drag states (class names are passed in the Sortable options) */
+
+body.cuadernito-is-dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cuadernito-sortable-ghost {
+  opacity: 0.28;
+  outline: 2px dashed var(--notebookAccentColor);
+  outline-offset: -2px;
+  border-radius: 10px;
+  background-color: var(--rowNormalColor);
+}
+
+.cuadernito-sortable-chosen {
+  cursor: grabbing;
+}
+
+.cuadernito-sortable-fallback {
+  z-index: 99999 !important;
+  pointer-events: none;
+  opacity: 0.97;
+  rotate: -1.5deg;
+  scale: 1.02;
+  border-radius: 14px;
+  background-color: var(--notebookBackColor);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+  cursor: grabbing;
+  overflow: hidden;
+}
+
+.cuadernito-sortable-fallback [data-drag-handle] {
+  opacity: 0.9;
+}
+
+.cuadernito-sortable-fallback[data-category-group-id] {
+  width: min(400px, calc(100vw - 24px));
+}
+
+.cuadernito-sortable-fallback [data-category-id] {
+  display: none;
+}

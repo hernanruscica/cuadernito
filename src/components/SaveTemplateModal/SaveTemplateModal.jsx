@@ -1,27 +1,21 @@
-import { useState, useContext, useEffect } from 'react';
+import { useState, useContext, useEffect, useId } from 'react';
+import PropTypes from 'prop-types';
 import { DataContext } from '../../context/DataContext';
 import Modal from '../MyModals/Modal';
 import ModalButton from '../ModalButton/ModalButton';
-import { FiSave, FiXCircle, FiFileText, FiShoppingCart, FiBriefcase, FiCheckSquare, FiCode, FiHome, FiBook, FiSun, FiTruck, FiUsers, FiHeart } from 'react-icons/fi';
+import { FiSave, FiXCircle } from 'react-icons/fi';
 import styles from './SaveTemplateModal.module.css';
+import { snapshotCategories } from '../../db/database';
+import { TEMPLATE_ICON_OPTIONS } from '../../utils/templateIcons';
 
-const iconOptions = [
-  { key: 'list', icon: FiFileText },
-  { key: 'shopping-cart', icon: FiShoppingCart },
-  { key: 'suitcase', icon: FiBriefcase },
-  { key: 'checklist', icon: FiCheckSquare },
-  { key: 'code', icon: FiCode },
-  { key: 'home', icon: FiHome },
-  { key: 'book', icon: FiBook },
-  { key: 'party', icon: FiSun },
-  { key: 'truck', icon: FiTruck },
-  { key: 'office', icon: FiUsers },
-  { key: 'health', icon: FiHeart },
-];
-
-const SaveTemplateModal = ({ isOpen, onClose, listCategories, currentTemplateId, onSaveAsNew }) => {
+const SaveTemplateModal = ({ isOpen, onClose, listCategories = [], currentTemplateId = null, onSaveAsNew }) => {
   const { translations, userSettings, userTemplates, addUserTemplate, updateUserTemplate, addToast } = useContext(DataContext);
   const lang = userSettings.language || 'es';
+  const formId = useId();
+  const titleId = `${formId}-title`;
+  const nameId = `${formId}-name`;
+  const descriptionId = `${formId}-description`;
+  const iconGroupLabelId = `${formId}-icon-label`;
 
   const existingTemplate = userTemplates.find(t => t.id === currentTemplateId);
 
@@ -42,31 +36,35 @@ const SaveTemplateModal = ({ isOpen, onClose, listCategories, currentTemplateId,
   }, [isOpen, existingTemplate, lang]);
 
   const buildTemplate = () => ({
-    id: Date.now(),
     name: name.trim(),
     nameEn: lang === 'en' ? name.trim() : '',
     description: lang === 'es' ? description.trim() : '',
     descriptionEn: lang === 'en' ? description.trim() : '',
     icon: selectedIcon,
-    categories: listCategories.map(c => ({ ...c })),
+    categories: snapshotCategories(listCategories),
   });
 
-  const handleSaveAsNew = () => {
+  const handleSaveAsNew = async () => {
     if (name.trim() === '') return;
-    const tpl = buildTemplate();
-    addUserTemplate(tpl);
-    addToast(translations.toastTemplateSaved);
-    onSaveAsNew?.(tpl.id);
-    reset();
+    try {
+      const tpl = await addUserTemplate(buildTemplate());
+      addToast(translations.toastTemplateSaved);
+      onSaveAsNew?.(tpl.id);
+      reset();
+    } catch (error) {
+      console.error('No se pudo guardar la plantilla:', error);
+    }
   };
 
-  const handleUpdate = () => {
+  const handleUpdate = async () => {
     if (name.trim() === '' || !existingTemplate) return;
-    const updated = buildTemplate();
-    updated.id = existingTemplate.id;
-    updateUserTemplate(existingTemplate.id, updated);
-    addToast(translations.toastTemplateUpdated);
-    reset();
+    try {
+      await updateUserTemplate(existingTemplate.id, buildTemplate());
+      addToast(translations.toastTemplateUpdated);
+      reset();
+    } catch (error) {
+      console.error('No se pudo actualizar la plantilla:', error);
+    }
   };
 
   const reset = () => {
@@ -77,15 +75,16 @@ const SaveTemplateModal = ({ isOpen, onClose, listCategories, currentTemplateId,
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
-      <p className="modal-content-paragraph">{translations.saveTemplateTitle}</p>
+    <Modal isOpen={isOpen} onClose={onClose} labelledBy={titleId}>
+      <p id={titleId} className="modal-content-paragraph">{translations.saveTemplateTitle}</p>
 
       <p className={styles.info}>
         {listCategories.length} {translations.saveTemplateCategoriesCount}
       </p>
 
-      <label className={styles.label}>{translations.saveTemplateNameLabel}</label>
+      <label className={styles.label} htmlFor={nameId}>{translations.saveTemplateNameLabel}</label>
       <input
+        id={nameId}
         className={styles.input}
         type="text"
         value={name}
@@ -93,8 +92,9 @@ const SaveTemplateModal = ({ isOpen, onClose, listCategories, currentTemplateId,
         placeholder={translations.saveTemplateNameLabel}
       />
 
-      <label className={styles.label}>{translations.saveTemplateDescriptionLabel}</label>
+      <label className={styles.label} htmlFor={descriptionId}>{translations.saveTemplateDescriptionLabel}</label>
       <textarea
+        id={descriptionId}
         className={styles.textarea}
         value={description}
         onChange={(e) => setDescription(e.target.value)}
@@ -102,21 +102,25 @@ const SaveTemplateModal = ({ isOpen, onClose, listCategories, currentTemplateId,
         rows={3}
       />
 
-      <label className={styles.label}>Icono / Icon</label>
-      <div className={styles.iconGrid}>
-        {iconOptions.map(({ key, icon: Icon }) => (
+      <span id={iconGroupLabelId} className={styles.label}>{translations.iconLabel}</span>
+      <div className={styles.iconGrid} role="group" aria-labelledby={iconGroupLabelId}>
+        {TEMPLATE_ICON_OPTIONS.map(({ key, icon: Icon }) => (
           <button
             key={key}
+            type="button"
             className={`${styles.iconBtn} ${selectedIcon === key ? styles.iconBtnSelected : ''}`}
             onClick={() => setSelectedIcon(key)}
+            aria-label={`${translations.iconLabel}: ${key}`}
+            title={`${translations.iconLabel}: ${key}`}
+            aria-pressed={selectedIcon === key}
           >
-            <Icon className={styles.iconSvg} />
+            <Icon className={styles.iconSvg} aria-hidden="true" />
           </button>
         ))}
       </div>
 
       <div className="buttons-container">
-        <ModalButton onClickHandler={onClose} text="cancelar">
+        <ModalButton onClickHandler={onClose} text={translations.cancelButton}>
           <FiXCircle />
         </ModalButton>
         {existingTemplate ? (
@@ -136,6 +140,14 @@ const SaveTemplateModal = ({ isOpen, onClose, listCategories, currentTemplateId,
       </div>
     </Modal>
   );
+};
+
+SaveTemplateModal.propTypes = {
+  isOpen: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  listCategories: PropTypes.arrayOf(PropTypes.object),
+  currentTemplateId: PropTypes.string,
+  onSaveAsNew: PropTypes.func,
 };
 
 export default SaveTemplateModal;

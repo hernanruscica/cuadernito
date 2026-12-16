@@ -1,7 +1,43 @@
 .wrapper {
   width: 100%;
   max-width: 300px;
+  position: relative;
   touch-action: pan-y;
+}
+
+.deleteButton {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--textNormalColor);
+  background-color: var(--bodyBackgroundColor);
+  color: var(--textNormalColor);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.75;
+  transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.deleteButton svg {
+  width: 18px;
+  height: 18px;
+}
+
+.deleteButton:hover,
+.deleteButton:focus-visible {
+  opacity: 1;
+  transform: scale(1.08);
+  background-color: #e74c3c;
+  color: #fff;
+  border-color: #e74c3c;
 }
 
 .mainScreenContainer {
@@ -23,7 +59,7 @@
 
 .listHeader {
   border-bottom: 4px solid var(--rowAccentColor);
-  padding: 10px 6px 6px 8px;
+  padding: 10px 48px 6px 8px;
   font-size: 1.3em;
   font-weight: 600;
 }

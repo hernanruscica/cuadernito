@@ -1,30 +1,29 @@
-.dropZones {
-  position: fixed;
-  bottom: 110px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: row;
-  gap: 24px;
-  z-index: 99;
+.categoryGroup {
+  width: 100%;
 }
 
-.dragOverlayItem {
+.categoryTagWrapper {
+  width: 100%;
   display: flex;
   align-items: center;
-  padding: 8px 20px;
-  background: var(--bodyBackgroundColor);
-  border: 2px solid var(--notebookAccentColor);
-  border-radius: 50px;
-  font-size: var(--rowFontSize);
-  color: var(--textNormalColor);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
-  transform: rotate(-3deg);
-  max-width: 300px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  cursor: grab;
+  touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+}
+
+.categoryTagWrapper:active {
+  cursor: grabbing;
+}
+
+.categoryTagWrapper button {
+  cursor: inherit;
+}
+
+.itemsList {
+  min-height: 8px;
+  padding-bottom: 4px;
+  transition: background-color 0.2s ease;
 }
 
 .saveRow {
@@ -96,4 +95,179 @@
   margin-bottom: 8px;
   width: 100%;
   text-align: center;
+}
+.checkedBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 4px 16px 8px 55px;
+  font-family: var(--appInfoFontFamily);
+  color: var(--textNormalColor);
+}
+
+.checkedCounter {
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.checkedActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.checkedAction {
+  border: 1px solid var(--textNormalColor);
+  background: var(--rowNormalColor);
+  color: var(--textNormalColor);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-family: var(--appInfoFontFamily);
+  font-size: 0.7em;
+  font-weight: 600;
+  text-transform: uppercase;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+.checkedAction:hover,
+.checkedAction:focus-visible {
+  background: var(--notebookAccentColor);
+  color: var(--bodyBackgroundColor);
+}
+
+.checkedActionDanger {
+  border-color: #b3261e;
+  color: #b3261e;
+}
+
+.checkedActionDanger:hover,
+.checkedActionDanger:focus-visible {
+  background: #b3261e;
+  color: #ffffff;
+}
+
+.selectionBar {
+  position: fixed;
+  left: 50%;
+  bottom: 170px;
+  transform: translateX(-50%);
+  width: min(375px, calc(100% - 32px));
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: solid 2px var(--textNormalColor);
+  background: var(--notebookBackColor);
+  color: var(--textNormalColor);
+  box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.25);
+  font-family: var(--appInfoFontFamily);
+}
+
+.selectionBarTop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.selectionCount {
+  flex: 1;
+  font-size: 0.9em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.selectionLink {
+  border: none;
+  background: transparent;
+  color: var(--textNormalColor);
+  font-family: var(--appInfoFontFamily);
+  font-size: 0.75em;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 6px 4px;
+  min-height: 36px;
+}
+
+.selectionClose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--textNormalColor);
+  cursor: pointer;
+}
+
+.selectionClose:hover,
+.selectionClose:focus-visible,
+.selectionLink:hover,
+.selectionLink:focus-visible {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.selectionBarActions {
+  display: flex;
+  gap: 8px;
+}
+
+.selectionMove,
+.selectionDelete {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 10px 50px 50px 10px;
+  border: solid 2px var(--textNormalColor);
+  background: var(--rowNormalColor);
+  color: var(--textNormalColor);
+  font-family: var(--appInfoFontFamily);
+  font-size: 0.8em;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.selectionMove:hover,
+.selectionMove:focus-visible {
+  background: var(--notebookAccentColor);
+  color: var(--bodyBackgroundColor);
+}
+
+.selectionDelete {
+  border-color: #b3261e;
+  color: #b3261e;
+}
+
+.selectionDelete:hover,
+.selectionDelete:focus-visible {
+  background: #b3261e;
+  color: #ffffff;
+}
+
+.checkedAction:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.checkedAction:disabled:hover {
+  background: var(--rowNormalColor);
+  color: var(--textNormalColor);
+}
+
+.checkedActionDanger:disabled:hover {
+  background: var(--rowNormalColor);
+  color: #b3261e;
 }
