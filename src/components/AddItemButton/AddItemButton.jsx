@@ -1,9 +1,14 @@
+import { useEffect } from "react";
 import PropTypes from "prop-types";
 import styles from "./AddItemButton.module.css";
 import { FiPlusCircle } from "react-icons/fi";
-import { RowNormal } from "../RowNormal/RowNormal";
 
 const AddItemButton = ({ placeholder = "Type a new item", value, onChange, onAdd }) => {
+  useEffect(() => {
+    document.body.classList.add('cuadernito-has-add-item');
+    return () => document.body.classList.remove('cuadernito-has-add-item');
+  }, []);
+
   const handleKeyDown = (e) => {
     if (e.key === "Enter") {
       onAdd();
@@ -11,22 +16,20 @@ const AddItemButton = ({ placeholder = "Type a new item", value, onChange, onAdd
   };
 
   return (
-    <RowNormal>
-      <div className={styles.container}>
-        <input
-          type="text"
-          placeholder={placeholder}
-          className={styles.input}
-          value={value}
-          onChange={onChange}
-          onKeyDown={handleKeyDown}
-          aria-label={placeholder}
-        />
-        <button type="button" className={styles.button} onClick={onAdd} aria-label={placeholder}>
-          <FiPlusCircle aria-hidden="true" />
-        </button>
-      </div>
-    </RowNormal>
+    <div className={styles.container}>
+      <input
+        type="text"
+        placeholder={placeholder}
+        className={styles.input}
+        value={value}
+        onChange={onChange}
+        onKeyDown={handleKeyDown}
+        aria-label={placeholder}
+      />
+      <button type="button" className={styles.button} onClick={onAdd} aria-label={placeholder}>
+        <FiPlusCircle aria-hidden="true" />
+      </button>
+    </div>
   );
 };
 

@@ -7,6 +7,17 @@
     align-items: center;
     justify-content: center;
     row-gap: 20px;    
-    padding: 250px 10px  140px  10px;
+    padding: 68px 10px 140px 10px;
+    transition: padding-top 0.3s ease;
     
+}
+
+.MiniListContainerOpen {
+    padding-top: 300px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .MiniListContainer {
+        transition: none;
+    }
 }

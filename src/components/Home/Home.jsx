@@ -10,7 +10,6 @@ import SearchNavBar from "../SearchNavBar/SearchNavBar";
 import AddListButton from '../AddListButton/AddListButton';
 import ModalSelectTemplate from '../ModalSelectTemplate/ModalSelectTemplate';
 
-import plantillas from '../../plantillas.json';
 import supermercadoCat from '../../supermercado-categorias.json';
 import viajeCat from '../../viaje-categorias.json';
 import tareasDiariasCat from '../../tareas-diarias-categorias.json';
@@ -39,12 +38,13 @@ import { ModalConfirm } from "../MyModals/ModalConfirm";
 import { getListStats } from "../../utils/listStats";
 
 function Home() {
-  const { lists, addList, deleteListFromContext, translations, addToast, addUndoToast, userSettings } = useContext(DataContext);
+  const { lists, addList, deleteListFromContext, translations, addToast, addUndoToast } = useContext(DataContext);
   const navigate = useNavigate();
   const [searchInputText, setSearchInputText] = useState('');
   const [sortKey, setSortKey] = useState('createdAt');
   const [sortDirection, setSortDirection] = useState('desc');
   const [hideCompleted, setHideCompleted] = useState(false);
+  const [isSearchMenuOpen, setIsSearchMenuOpen] = useState(false);
 
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
@@ -87,10 +87,7 @@ function Home() {
   const buildUniqueName = (baseName) => GetNewName(baseName, lists.map(list => list.name), 99);
 
   const handleStartFromScratch = async () => {
-    const lang = userSettings.language || 'es';
-    const genericTpl = plantillas[0];
-    const baseName = lang === 'en' ? genericTpl.defaultNameEn : genericTpl.defaultName;
-    const newName = buildUniqueName(baseName);
+    const newName = buildUniqueName(translations.defaultListName);
     if (newName === -1) {
       addToast(translations.toastNameRepeat);
       return;
@@ -106,9 +103,7 @@ function Home() {
   };
 
   const handleSelectTemplate = async (tpl) => {
-    const lang = userSettings.language || 'es';
-    const baseName = lang === 'en' ? (tpl.defaultNameEn || tpl.nameEn) : (tpl.defaultName || tpl.name);
-    const newName = buildUniqueName(baseName);
+    const newName = buildUniqueName(translations.defaultListName);
     if (newName === -1) {
       addToast(translations.toastNameRepeat);
       return;
@@ -162,7 +157,7 @@ function Home() {
   };
 
   return (
-    <div className={styles.MiniListContainer}>
+    <div className={`${styles.MiniListContainer} ${isSearchMenuOpen ? styles.MiniListContainerOpen : ''}`}>
       <ModalConfirm
         isOpen={!!deleteCandidate}
         onClose={handleCancelDelete}
@@ -190,6 +185,8 @@ function Home() {
         onSortChange={handleSortChange}
         hideCompleted={hideCompleted}
         onToggleHideCompleted={() => setHideCompleted((prev) => !prev)}
+        isOpen={isSearchMenuOpen}
+        onToggle={() => setIsSearchMenuOpen((prev) => !prev)}
       />
       <AddListButton
         textNewList={translations.listName}

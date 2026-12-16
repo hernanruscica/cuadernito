@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useState } from 'react';
 import PropTypes from 'prop-types';
-import { FiTag, FiXCircle } from 'react-icons/fi';
+import { FiEdit2, FiTag, FiXCircle } from 'react-icons/fi';
 import Modal from './Modal';
 import ModalButton from '../ModalButton/ModalButton';
 import { DataContext } from '../../context/DataContext';
@@ -15,20 +15,34 @@ export const ModalMoveItemsToCategory = ({
   selectedCount = 0,
   onMove,
 }) => {
-  const { translations, userSettings, categoriesColors, addListCategory, addToast } = useContext(DataContext);
+  const {
+    translations,
+    userSettings,
+    categoriesColors,
+    addListCategory,
+    editListCategory,
+    addToast,
+  } = useContext(DataContext);
   const lang = userSettings.language || 'es';
   const titleId = useId();
   const newCategoryInputId = `${titleId}-new-category`;
-  const newCategoryToggleId = `${titleId}-toggle-new`;
 
-  const [showNewCategory, setShowNewCategory] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState(null);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [selectedColor, setSelectedColor] = useState(categoriesColors[1]);
   const [selectedColorId, setSelectedColorId] = useState('1');
 
+  const editingCategory = editingCategoryId
+    ? categories.find((category) => category.id === editingCategoryId) || null
+    : null;
+
+  const getDefaultColorKey = () => (
+    categoriesColors[1] !== undefined ? '1' : String(Object.keys(categoriesColors)[0] ?? '0')
+  );
+
   useEffect(() => {
     if (isOpen) {
-      setShowNewCategory(false);
+      setEditingCategoryId(null);
       setNewCategoryName('');
       const defaultKey = categoriesColors[1] !== undefined ? '1' : String(Object.keys(categoriesColors)[0] ?? '0');
       setSelectedColorId(defaultKey);
@@ -49,21 +63,79 @@ export const ModalMoveItemsToCategory = ({
     setSelectedColor(data);
   };
 
+  const resetCategoryForm = () => {
+    setEditingCategoryId(null);
+    setNewCategoryName('');
+    const defaultKey = getDefaultColorKey();
+    setSelectedColorId(defaultKey);
+    setSelectedColor(categoriesColors[defaultKey]);
+  };
+
+  const handleStartEdit = (category) => {
+    if (editingCategoryId === category.id) {
+      resetCategoryForm();
+      return;
+    }
+    const colorKey = String(category.colorId ?? getDefaultColorKey());
+    setEditingCategoryId(category.id);
+    setNewCategoryName(catName(category));
+    setSelectedColorId(colorKey);
+    setSelectedColor(categoriesColors[colorKey] ?? categoriesColors[getDefaultColorKey()]);
+  };
+
   const handleCreateCategory = async () => {
-    if (newCategoryName.trim() === '' || !listId) return;
+    const name = newCategoryName.trim();
+    if (name === '' || !listId) return;
+
+    if (editingCategory) {
+      const updates = { colorId: selectedColorId };
+      if (lang === 'en') {
+        updates.nameEn = name;
+      } else {
+        updates.name = name;
+      }
+      try {
+        await editListCategory(listId, editingCategory.id, updates);
+        addToast(translations.toastCategoryEdited);
+        resetCategoryForm();
+        handleSelect(editingCategory.id);
+      } catch (error) {
+        console.error('No se pudo editar la categoría:', error);
+      }
+      return;
+    }
+
+    const normalizedName = name.toLowerCase();
+    const existingCategory = categories.find((cat) => (
+      (cat.name || '').trim().toLowerCase() === normalizedName
+      || (cat.nameEn || '').trim().toLowerCase() === normalizedName
+    ));
+
+    if (existingCategory) {
+      setNewCategoryName('');
+      handleSelect(existingCategory.id);
+      return;
+    }
+
     const newCatData = {
-      name: newCategoryName.trim(),
-      ...(lang === 'en' ? { nameEn: newCategoryName.trim() } : {}),
+      name,
+      ...(lang === 'en' ? { nameEn: name } : {}),
       colorId: selectedColorId,
     };
     try {
       const createdCategory = await addListCategory(listId, newCatData);
       addToast(translations.toastCategoryCreated);
-      setShowNewCategory(false);
       setNewCategoryName('');
       handleSelect(createdCategory.id);
     } catch (error) {
       console.error('No se pudo crear la categoría:', error);
+    }
+  };
+
+  const handleNewCategoryKeyDown = (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      handleCreateCategory();
     }
   };
 
@@ -75,37 +147,37 @@ export const ModalMoveItemsToCategory = ({
       </p>
       <div className={styles.options}>
         {sortedCategories.map((category) => (
-          <button
-            key={category.id}
-            type="button"
-            className={styles.option}
-            style={{ backgroundColor: categoriesColors[category.colorId] || '#fff' }}
-            onClick={() => handleSelect(category.id)}
-          >
-            <FiTag aria-hidden="true" />
-            <span className={styles.optionText}>{catName(category)}</span>
-          </button>
+          <div key={category.id} className={styles.optionRow}>
+            <button
+              type="button"
+              className={styles.option}
+              style={{ backgroundColor: categoriesColors[category.colorId] || '#fff' }}
+              onClick={() => handleSelect(category.id)}
+            >
+              <FiTag aria-hidden="true" />
+              <span className={styles.optionText}>{catName(category)}</span>
+            </button>
+            {!category.isSystem && String(category.id) !== '0' && (
+              <button
+                type="button"
+                className={styles.editCategoryBtn}
+                onClick={() => handleStartEdit(category)}
+                aria-label={`${translations.editCategoryTitle}: ${catName(category)}`}
+                title={translations.editCategoryTitle}
+                aria-pressed={editingCategoryId === category.id}
+              >
+                <FiEdit2 aria-hidden="true" />
+              </button>
+            )}
+          </div>
         ))}
-      </div>
 
-      <label className={styles.newCategoryLabel} htmlFor={newCategoryToggleId}>
-        {translations.createNewCategoryAnswer}
-        <input
-          id={newCategoryToggleId}
-          type="checkbox"
-          checked={showNewCategory}
-          className={styles.newCategoryCheckbox}
-          onChange={() => setShowNewCategory(!showNewCategory)}
-          aria-label={translations.createNewCategoryAnswer}
-        />
-      </label>
-
-      {showNewCategory && (
         <div className={styles.newCategoryWrapper}>
           <label className={styles.newCategoryInputLabel} htmlFor={newCategoryInputId}>
-            {translations.inputNewCategoryNamePlaceholder}
+            {editingCategory ? translations.editCategoryTitle : translations.newCategoryTitle}
           </label>
-          <div style={{ position: 'relative' }}>
+          <div className={styles.newCategoryInputWrapper}>
+            <FiTag className={styles.newCategoryInputIcon} aria-hidden="true" />
             <input
               id={newCategoryInputId}
               className={styles.newCategoryInput}
@@ -113,9 +185,9 @@ export const ModalMoveItemsToCategory = ({
               placeholder={translations.inputNewCategoryNamePlaceholder}
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
+              onKeyDown={handleNewCategoryKeyDown}
               style={{ backgroundColor: selectedColor }}
             />
-            <FiTag className={styles.newCategoryInputIcon} aria-hidden="true" />
           </div>
 
           <div className={styles.newCategoryColors}>
@@ -139,11 +211,12 @@ export const ModalMoveItemsToCategory = ({
             type="button"
             className={styles.newCategoryCreateBtn}
             onClick={handleCreateCategory}
+            disabled={newCategoryName.trim() === ''}
           >
-            {translations.createNewCategoryButton}
+            {editingCategory ? translations.saveAndSelectCategory : translations.createAndSelectCategory}
           </button>
         </div>
-      )}
+      </div>
 
       <div className="buttons-container">
         <ModalButton onClickHandler={onClose} text={translations.cancelButton}>
@@ -164,6 +237,7 @@ ModalMoveItemsToCategory.propTypes = {
     nameEn: PropTypes.string,
     colorId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     position: PropTypes.number,
+    isSystem: PropTypes.bool,
   })),
   selectedCount: PropTypes.number,
   onMove: PropTypes.func,

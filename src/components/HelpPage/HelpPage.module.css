@@ -24,6 +24,37 @@
   color: var(--textNormalColor);
 }
 
+.intro {
+  font-family: var(--appFontFamily);
+  font-size: 0.95rem;
+  line-height: 1.7;
+  color: var(--textNormalColor);
+  margin-bottom: 1rem;
+}
+
+.subsectionTitle {
+  font-family: var(--appInfoFontFamily);
+  font-size: 1rem;
+  margin-bottom: 0.6rem;
+  color: var(--textNormalColor);
+}
+
+.stepList {
+  font-family: var(--appFontFamily);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--textNormalColor);
+  padding-left: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.stepList li::marker {
+  font-family: var(--appInfoFontFamily);
+  font-weight: 700;
+}
+
 .content {
   font-family: var(--appFontFamily);
   font-size: 0.95rem;
@@ -33,6 +64,35 @@
 
 .content p {
   margin-bottom: 0.6rem;
+}
+
+.faqList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin: 0;
+}
+
+.faqItem {
+  margin: 0;
+}
+
+.faqQuestion {
+  font-family: var(--appInfoFontFamily);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--textNormalColor);
+  margin-bottom: 0.2rem;
+}
+
+.faqAnswer {
+  font-family: var(--appFontFamily);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--textNormalColor);
+  margin: 0;
+  opacity: 0.9;
 }
 
 .versionText {

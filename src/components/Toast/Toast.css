@@ -108,6 +108,10 @@
   }
 }
 
+body.cuadernito-has-add-item .toast-container--bottom {
+  bottom: 195px;
+}
+
 body.cuadernito-has-selection .toast-container--bottom {
-  bottom: 290px;
+  bottom: 300px;
 }

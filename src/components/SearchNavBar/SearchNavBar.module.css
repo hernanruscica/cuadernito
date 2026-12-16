@@ -1,16 +1,84 @@
+.menuToggle {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 71;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 18px 9px;
+    border: solid 2px var(--textNormalColor);
+    border-top: none;
+    border-radius: 0 0 16px 16px;
+    background-color: var(--rowNormalColor);
+    color: var(--textNormalColor);
+    box-shadow: 0px 4px 8px rgba(0, 0, 0, 0.25);
+    font-family: var(--appInfoFontFamily);
+    font-size: 0.82em;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.menuToggle:hover,
+.menuToggle:focus-visible {
+    background-color: var(--notebookAccentColor);
+    color: #ffffff;
+    border-color: var(--notebookAccentColor);
+}
+
+.menuToggleOpen {
+    box-shadow: none;
+}
+
+.menuToggle svg {
+    flex-shrink: 0;
+}
+
+.menuToggleSearchIcon {
+    width: 17px;
+    height: 17px;
+}
+
+.menuToggleChevron {
+    width: 16px;
+    height: 16px;
+}
+
 .MainContainer{
     position: fixed;    
     top: 0;
     left: 0px;
     width: 100%;    
-    height:fit-content;
+    height: fit-content;
     display: flex;
     flex-direction: column;   
     align-items: center; 
     z-index: 70;
     background-color: var(--rowNormalColor);    
+    padding-top: 50px;
     padding-bottom: 0.5em;
     box-shadow: var(--shadow);
+    transform: translateY(calc(-100% - 14px));
+    transition: transform 0.3s ease;
+    pointer-events: none;
+}
+
+.MainContainerOpen {
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .MainContainer {
+        transition: none;
+    }
 }
 
 .SearchNavBarResults{

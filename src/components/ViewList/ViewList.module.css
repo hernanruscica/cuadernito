@@ -38,7 +38,7 @@
   width: 26px;
   height: 34px;
   color: var(--textNormalColor);
-  opacity: 0.55;
+  opacity: 1;
   cursor: grab;
   transition: opacity 0.2s ease;
 }
@@ -48,8 +48,8 @@
 }
 
 .categoryDragIcon svg {
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
 }
 
 .collapseButton {
@@ -162,6 +162,72 @@
   width: 100%;
   text-align: center;
 }
+
+.templateSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 16px 16px 20px 55px;
+  border-top: 4px solid var(--rowAccentColor);
+  font-family: var(--appInfoFontFamily);
+  color: var(--textNormalColor);
+}
+
+.templateTitle {
+  margin: 0;
+  font-size: 1.05em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.templateName {
+  margin: 0;
+  font-size: var(--rowFontSize);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.templateNameLabel {
+  font-weight: 600;
+}
+
+.templateHint {
+  margin: 0 0 4px;
+  font-size: 0.8em;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+
+.templateSecondaryButton {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--textNormalColor);
+  font-family: var(--appInfoFontFamily);
+  font-size: 0.8em;
+  font-weight: 600;
+  text-transform: uppercase;
+  text-decoration: underline;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.templateSecondaryButton:hover,
+.templateSecondaryButton:focus-visible {
+  opacity: 0.7;
+}
+
+.templateSecondaryButton svg {
+  width: 16px;
+  height: 16px;
+}
+
 .checkedBar {
   display: flex;
   flex-wrap: wrap;
@@ -218,7 +284,7 @@
 .selectionBar {
   position: fixed;
   left: 50%;
-  bottom: 170px;
+  bottom: 180px;
   transform: translateX(-50%);
   width: min(375px, calc(100% - 32px));
   z-index: 30;

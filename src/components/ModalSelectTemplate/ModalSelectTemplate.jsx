@@ -6,6 +6,7 @@ import styles from './ModalSelectTemplate.module.css';
 import { FiFileText, FiShoppingCart, FiEdit2, FiCopy, FiTrash2 } from 'react-icons/fi';
 import { getTemplateIcon } from '../../utils/templateIcons';
 import EditTemplateModal from './EditTemplateModal';
+import builtInTemplates from '../../plantillas.json';
 
 const ModalSelectTemplate = ({ isOpen, onClose, onSelectTemplate, onStartFromScratch }) => {
   const {
@@ -29,20 +30,6 @@ const ModalSelectTemplate = ({ isOpen, onClose, onSelectTemplate, onStartFromScr
       setEditingTemplate(null);
     }
   }, [isOpen]);
-
-  const plantillas = [
-    { id: 0, name: 'Genérica (en blanco)', nameEn: 'Generic (blank)', icon: 'list' },
-    { id: 1, name: 'Lista de compras (supermercado)', nameEn: 'Shopping list (supermarket)', icon: 'shopping-cart', filename: 'supermercado-categorias.json' },
-    { id: 2, name: 'Lista de viaje / valija', nameEn: 'Travel list / suitcase', icon: 'suitcase', filename: 'viaje-categorias.json' },
-    { id: 3, name: 'Tareas diarias', nameEn: 'Daily tasks', icon: 'checklist', filename: 'tareas-diarias-categorias.json' },
-    { id: 4, name: 'Proyecto (software o general)', nameEn: 'Project (software or general)', icon: 'code', filename: 'proyecto-categorias.json' },
-    { id: 5, name: 'Limpieza del hogar', nameEn: 'Home cleaning', icon: 'home', filename: 'limpieza-hogar-categorias.json' },
-    { id: 6, name: 'Estudio / universidad', nameEn: 'Study / university', icon: 'book', filename: 'estudio-categorias.json' },
-    { id: 7, name: 'Organización de evento', nameEn: 'Event planning', icon: 'party', filename: 'evento-categorias.json' },
-    { id: 8, name: 'Mudanza', nameEn: 'Moving', icon: 'truck', filename: 'mudanza-categorias.json' },
-    { id: 9, name: 'Oficina / librería', nameEn: 'Office / stationery', icon: 'office', filename: 'oficina-categorias.json' },
-    { id: 10, name: 'Hábitos y salud', nameEn: 'Habits and health', icon: 'health', filename: 'habitos-salud-categorias.json' },
-  ];
 
   const handleStartFromScratch = () => {
     onStartFromScratch();
@@ -116,7 +103,7 @@ const ModalSelectTemplate = ({ isOpen, onClose, onSelectTemplate, onStartFromScr
             </button>
             <p id={titleId} className="modal-content-paragraph">{t('useTemplate')}</p>
             <div className={styles.templateGrid}>
-              {plantillas.map(tpl => {
+              {builtInTemplates.map(tpl => {
                 const Icon = getTemplateIcon(tpl.icon);
                 const displayName = lang === 'en' ? tpl.nameEn : tpl.name;
                 return (

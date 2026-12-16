@@ -8,19 +8,27 @@
 }
 
 .container {
+    position: fixed;
+    bottom: 120px;
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
     align-items: center;
+    column-gap: 8px;
     background-color: var(--rowNormalColor); 
+    border: solid 2px var(--textNormalColor);
     border-radius: 10px 50px  50px 10px;
-    padding: 5px 10px 5px 16px;
-    width: 96%;
+    padding: 4px 10px 4px 16px;
+    width: min(375px, calc(100% - 32px));
+    max-width: 375px;
     height: auto;     
     box-shadow: 0px 4px 8px rgba(0, 0, 0, 0.2); 
-    z-index: 10;
+    z-index: 20;
   }
   
   .input {
     flex: 1;
+    min-width: 0;
     border: none;
     background: none;
     outline: none;

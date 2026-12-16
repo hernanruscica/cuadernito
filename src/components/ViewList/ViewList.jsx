@@ -11,13 +11,13 @@ import AddItemButton from "../AddItemButton/AddItemButton";
 import { FiSave, FiRefreshCw, FiMove, FiTrash2, FiX, FiChevronDown, FiChevronUp } from 'react-icons/fi';
 import SaveTemplateModal from "../SaveTemplateModal/SaveTemplateModal";
 
-import { ModalChangeCategory } from "../MyModals/ModalChangeCategory";
 import { ModalMoveItemsToCategory } from "../MyModals/ModalMoveItemsToCategory";
 import CategoryTag from "../CategoryTag/CategoryTag";
-import DragVerticalIcon from "../Icons/DragVerticalIcon";
+import DragHandIcon from "../Icons/DragHandIcon";
 import { RowNormal } from "../RowNormal/RowNormal";
-import { hasTemplateCategoryChanges, snapshotCategories } from "../../db/database";
+import { snapshotCategories } from "../../db/database";
 import { getListStats } from "../../utils/listStats";
+import builtInTemplates from "../../plantillas.json";
 
 import Sortable from "sortablejs";
 import "./sortable.css";
@@ -31,7 +31,6 @@ function ViewList() {
     editList,
     addItemToList,
     editItemFromList,
-    deleteItemFromList,
     deleteItemsFromList,
     translations,
     categoriesColors,
@@ -77,19 +76,58 @@ function ViewList() {
   }, [userSettings.language]);
 
   const categoriesSnapshot = useMemo(() => snapshotCategories(categories), [categories]);
-  const hasCategoryChanges = useMemo(() => {
+  const hasTemplateChanges = useMemo(() => {
     if (!currentList) return false;
-    return hasTemplateCategoryChanges(categories, currentList.originalCategories || []);
-  }, [categories, currentList]);
+    const toKeys = (categoryList) => (categoryList || []).map((category) => JSON.stringify([
+      category.name ?? '',
+      category.nameEn ?? '',
+      String(category.colorId ?? '0'),
+      !!category.isSystem,
+    ]));
+    const currentKeys = toKeys(categoriesSnapshot);
+    const originalKeys = toKeys(currentList.originalCategories || []);
+    if (currentKeys.length !== originalKeys.length) return true;
+    return currentKeys.some((key, index) => key !== originalKeys[index]);
+  }, [categoriesSnapshot, currentList]);
+
+  const lang = userSettings.language || 'es';
+  const currentTemplateId = currentList?.templateId;
+  const existingTemplate = useMemo(() => {
+    if (currentTemplateId === null || currentTemplateId === undefined) return null;
+    return userTemplates.find((template) => String(template.id) === String(currentTemplateId)) || null;
+  }, [currentTemplateId, userTemplates]);
+  const builtInTemplate = useMemo(() => {
+    if (currentTemplateId === null || currentTemplateId === undefined) return null;
+    return builtInTemplates.find((template) => String(template.id) === String(currentTemplateId)) || null;
+  }, [currentTemplateId]);
+  const templateDisplayName = useMemo(() => {
+    if (existingTemplate) {
+      return lang === 'en'
+        ? (existingTemplate.nameEn || existingTemplate.name)
+        : existingTemplate.name;
+    }
+    if (builtInTemplate) {
+      return lang === 'en' ? builtInTemplate.nameEn : builtInTemplate.name;
+    }
+    return null;
+  }, [existingTemplate, builtInTemplate, lang]);
+  let templateHint = translations.templateMissingHint;
+  if (currentTemplateId === null || currentTemplateId === undefined) {
+    templateHint = translations.noTemplateHint;
+  } else if (existingTemplate) {
+    templateHint = hasTemplateChanges ? translations.templateChangesHint : translations.templateUpToDateHint;
+  } else if (builtInTemplate) {
+    templateHint = translations.templateBuiltInHint;
+  }
 
   // Keep the editable list name in sync with the database value without clobbering typing
   const currentListId = currentList?.id;
   const currentListName = currentList?.name;
   useEffect(() => {
     if (currentListId) {
-      setInputValueListName(currentListName || '');
+      setInputValueListName(currentListName || translations.defaultListName);
     }
-  }, [currentListId, currentListName]);
+  }, [currentListId, currentListName, translations.defaultListName]);
 
   useEffect(() => {
     setGroupCategoryId(null);
@@ -450,11 +488,8 @@ function ViewList() {
 
   const handleConfirmListName = async () => {
     if (!currentList) return;
-    const trimmed = inputValueListName.trim();
-    if (trimmed === '') {
-      setInputValueListName(currentList.name || '');
-      return;
-    }
+    const trimmed = inputValueListName.trim() || translations.defaultListName;
+    setInputValueListName(trimmed);
     if (trimmed !== currentList.name) {
       await editList(currentList.id, { name: trimmed });
       addToast(translations.toastListEdited);
@@ -472,25 +507,6 @@ function ViewList() {
     if (e.key === 'Enter') {
       e.preventDefault();
       e.target.blur();
-    }
-  };
-
-  const handleDeleteItem = async (itemId) => {
-    try {
-      const result = await deleteItemFromList(listId, itemId);
-      setSelectedItemIds((previous) => {
-        if (!previous.has(itemId)) return previous;
-        const next = new Set(previous);
-        next.delete(itemId);
-        return next;
-      });
-      if (result?.undo) {
-        addUndoToast(translations.toastItemDeleted, result.undo);
-      } else {
-        addToast(translations.toastItemDeleted);
-      }
-    } catch (error) {
-      console.error('No se pudo eliminar el item:', error);
     }
   };
 
@@ -644,20 +660,23 @@ function ViewList() {
     addToast(translations.toastTemplateUpdated);
   };
 
-  const handleGroupCategorySave = async (selectedCategory) => {
-    if (!groupCategoryId || !selectedCategory || !currentList) return;
-    if (groupCategoryId !== selectedCategory.id) {
-      try {
-        const result = await moveItemsFromCategory(listId, groupCategoryId, selectedCategory.id);
-        if (result?.moved) {
-          addToast(translations.toastCategoryChanged);
-        }
-      } catch (error) {
-        console.error('No se pudieron mover los items de categoría:', error);
-        addToast(translations.toastMoveError);
-      }
+  const handleGroupCategoryMove = async (targetCategoryId) => {
+    if (!groupCategoryId || !currentList) {
+      setGroupCategoryId(null);
+      return;
     }
+    const sourceCategoryId = groupCategoryId;
     setGroupCategoryId(null);
+    if (sourceCategoryId === targetCategoryId) return;
+    try {
+      const result = await moveItemsFromCategory(listId, sourceCategoryId, targetCategoryId);
+      if (result?.moved) {
+        addToast(translations.toastCategoryChanged);
+      }
+    } catch (error) {
+      console.error('No se pudieron mover los items de categoría:', error);
+      addToast(translations.toastMoveError);
+    }
   };
 
   if (!currentList) {
@@ -675,24 +694,20 @@ function ViewList() {
   return (
     <>
       <NotebookSheet ref={sheetRef}>
-        <ModalChangeCategory
-          isOpen={!!groupCategory}
-          onClose={() => setGroupCategoryId(null)}
-          item={null}
-          listId={listId}
-          itemCategory={groupCategory}
-          setItemCategory={() => {}}
-          onSave={handleGroupCategorySave}
-          listCategories={categories}
-        />
-
         <ModalMoveItemsToCategory
-          isOpen={showMoveModal}
-          onClose={() => setShowMoveModal(false)}
+          isOpen={showMoveModal || !!groupCategory}
+          onClose={() => {
+            setShowMoveModal(false);
+            setGroupCategoryId(null);
+          }}
           listId={listId}
           categories={categories}
-          selectedCount={selectedItemIds.size}
-          onMove={handleMoveSelectedToCategory}
+          selectedCount={
+            groupCategory
+              ? (itemsByCategory.get(groupCategory.id) || []).length
+              : selectedItemIds.size
+          }
+          onMove={groupCategory ? handleGroupCategoryMove : handleMoveSelectedToCategory}
         />
 
         <RowButtonInput
@@ -769,7 +784,7 @@ function ViewList() {
                         trailing={(
                           <span className={styles.categoryActions}>
                             <span className={styles.categoryDragIcon} aria-hidden="true">
-                              <DragVerticalIcon />
+                              <DragHandIcon />
                             </span>
                             <button
                               type="button"
@@ -807,12 +822,10 @@ function ViewList() {
                       toggleChecked={handlerToggleChecked}
                       onToggleSelect={handleToggleSelectItem}
                       onSaveItemName={handleSaveItemName}
-                      onDeleteItem={handleDeleteItem}
                       onMoveByKeyboard={handleMoveItemByKeyboard}
                       dragLabel={translations.dragItemHint}
                       reorderLabel={translations.reorderItemLabel.replace('{name}', item.name)}
                       editLabel={translations.ViewItemTitle}
-                      deleteLabel={translations.deleteAction}
                       selectLabel={translations.selectItemHint}
                       deselectLabel={translations.deselectItemHint}
                     />
@@ -830,46 +843,34 @@ function ViewList() {
           <RowLabel text={translations.hiddenCheckedEmpty} />
         )}
 
-        {hasCategoryChanges && (() => {
-          const existingTemplate = currentList?.templateId
-            ? userTemplates.find(t => String(t.id) === String(currentList.templateId))
-            : null;
-          if (!existingTemplate) {
-            return (
-              <div className={styles.saveRow}>
-                <button type="button" className={styles.saveButton} onClick={handleOpenSaveAsNew}>
-                  {translations.saveAsNewTemplate} <FiSave />
-                </button>
-              </div>
-            );
-          }
-          const lang = userSettings.language || 'es';
-          const templateName = lang === 'en'
-            ? (existingTemplate.nameEn || existingTemplate.name)
-            : existingTemplate.name;
-          return (
-            <>
-              <RowNormal>
-                <span className={styles.infoRow}>{translations.currentTemplateText}</span>
-              </RowNormal>
-              <RowNormal>
-                <span className={styles.infoRow}><strong>&quot;{templateName}&quot;</strong></span>
-              </RowNormal>
-              <div className={styles.saveRow}>
-                <button type="button" className={styles.updateButton} onClick={handleUpdateTemplate}>
-                  <span>{translations.updateTemplate}</span>
-                  <FiRefreshCw />
-                </button>
-              </div>
-              <div className={styles.saveRow}>
-                <button type="button" className={styles.saveButton} onClick={handleOpenSaveAsNew}>
-                  <span>{translations.saveAsNewTemplate}</span>
-                  <FiSave />
-                </button>
-              </div>
-            </>
-          );
-        })()}
+        <section className={styles.templateSection} aria-labelledby="list-template-title">
+          <h3 id="list-template-title" className={styles.templateTitle}>
+            {translations.templateSectionTitle}
+          </h3>
+          <p className={styles.templateName}>
+            <span className={styles.templateNameLabel}>{translations.templateCurrentLabel}:</span>{' '}
+            <strong>{templateDisplayName || translations.noTemplateText}</strong>
+          </p>
+          <p className={styles.templateHint}>{templateHint}</p>
+          {existingTemplate && (
+            <button
+              type="button"
+              className={styles.templateSecondaryButton}
+              onClick={handleOpenSaveAsNew}
+            >
+              <span>{translations.saveAsNewTemplate}</span>
+              <FiSave />
+            </button>
+          )}
+          <button
+            type="button"
+            className={existingTemplate ? styles.updateButton : styles.saveButton}
+            onClick={existingTemplate ? handleUpdateTemplate : handleOpenSaveAsNew}
+          >
+            <span>{existingTemplate ? translations.updateTemplate : translations.saveTemplateButton}</span>
+            {existingTemplate ? <FiRefreshCw /> : <FiSave />}
+          </button>
+        </section>
       </NotebookSheet>
 
       {selectedItemIds.size > 0 && (

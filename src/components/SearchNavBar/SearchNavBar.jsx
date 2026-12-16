@@ -1,6 +1,6 @@
-import { useContext } from 'react';
+import { useContext, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { FiArrowDown, FiArrowUp, FiEye, FiEyeOff } from 'react-icons/fi';
+import { FiArrowDown, FiArrowUp, FiChevronDown, FiChevronUp, FiEye, FiEyeOff, FiSearch } from 'react-icons/fi';
 import styles from './SearchNavBar.module.css';
 import SearchListButton from '../SearchListButton/SearchListButton';
 import { DataContext } from "../../context/DataContext";
@@ -20,9 +20,21 @@ const SearchNavBar = ({
   onSortChange,
   hideCompleted = false,
   onToggleHideCompleted,
+  isOpen = false,
+  onToggle,
 }) => {
   const { translations } = useContext(DataContext);
   const resultsText = translations.listsFoundLabel.replace('{count}', String(listsQty));
+  const panelId = 'search-nav-bar-panel';
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onToggle?.();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onToggle]);
 
   const renderSortButton = (option) => {
     const isActive = sortKey === option.key;
@@ -45,7 +57,26 @@ const SearchNavBar = ({
   };
 
   return (
-    <div className={styles.MainContainer}>
+    <>
+      <button
+        type="button"
+        className={`${styles.menuToggle} ${isOpen ? styles.menuToggleOpen : ''}`}
+        onClick={() => onToggle?.()}
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+      >
+        <FiSearch aria-hidden="true" className={styles.menuToggleSearchIcon} />
+        <span>{translations.searchListButton}</span>
+        {isOpen
+          ? <FiChevronUp aria-hidden="true" className={styles.menuToggleChevron} />
+          : <FiChevronDown aria-hidden="true" className={styles.menuToggleChevron} />}
+      </button>
+      <div
+        id={panelId}
+        className={`${styles.MainContainer} ${isOpen ? styles.MainContainerOpen : ''}`}
+        aria-hidden={!isOpen}
+        inert={isOpen ? undefined : ''}
+      >
       <div className={styles.SearchNavBarButtons}>
         <SearchListButton value={value} onChange={onChange} placeholder={translations.inputSearchList} />
       </div>
@@ -77,7 +108,8 @@ const SearchNavBar = ({
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 };
 
@@ -90,6 +122,8 @@ SearchNavBar.propTypes = {
   onSortChange: PropTypes.func,
   hideCompleted: PropTypes.bool,
   onToggleHideCompleted: PropTypes.func,
+  isOpen: PropTypes.bool,
+  onToggle: PropTypes.func,
 };
 
 export default SearchNavBar;
